@@ -27,6 +27,7 @@
       <section class="workspace">
         <aside class="asset-panel">
           <div class="panel-heading"><span>资源</span><button class="icon-button" type="button" title="重新读取资源">↻</button></div>
+          <label class="search"><span>⌕</span><input id="assetSearch" type="search" placeholder="筛选资源（支持拼音首字母）" autocomplete="off" /></label>
           <div class="asset-section-title" id="assetSectionTitle">资源目录</div>
           <div class="asset-list" id="assetList"></div>
           <section class="resource-binding" id="resourceBinding" aria-live="polite"><b>本地资源</b><small id="resourceBindingDetail">检查 resources.xml 与 images…</small><button id="recheckResources" type="button">重新检查</button></section>
@@ -410,11 +411,13 @@
     <input id="xmlFileInput" type="file" accept=".xml,text/xml,application/xml" hidden />
     <input id="imagesDirectoryInput" type="file" webkitdirectory multiple hidden />
     <input id="customImageInput" type="file" accept="image/*" multiple hidden />
+    <script src="https://cdn.jsdelivr.net/npm/pinyin-pro@3.29.5/dist/index.js"></script>
     <script src="src/resources/ddimage-catalog.js?v=20261110-8"></script>
     <script src="src/resources/resource-manifest.js?v=20261110-8"></script>
     <script src="src/resources/local-resource-binding.js?v=20261110-8"></script>
     <script src="src/resources/resource-binding-store.js?v=20261110-8"></script>
     <script src="src/resources/custom-asset-library.js?v=20261110-12"></script>
+    <script src="src/search/pinyin-resource-search.js?v=20261111-1"></script>
     <script src="src/editor/scene-state.js?v=20261111-5"></script>
     <script src="src/editor/control-alignment-snapper.js?v=20261111-2"></script>
     <script src="src/editor/canvas-preferences.js?v=20261111-5"></script>
@@ -424,6 +427,6 @@
     <script src="src/editor/button-component-library.js?v=20261111-4"></script>
     <!-- [DIY新增-按钮控件制作器] 保留上一版 app.js 引用，当前控件制作器使用新缓存版本。 -->
     <!-- <script src="app.js?v=20261111-18"></script> -->
-    <script src="app.js?v=20261111-25"></script>
+    <script src="app.js?v=20261111-26"></script>
   </body>
 </html>

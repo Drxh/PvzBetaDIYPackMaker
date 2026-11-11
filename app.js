@@ -12,6 +12,7 @@ const {
   createSceneState,
   createCanvasPreferences,
   createControlAlignmentSnapper,
+  matchesPinyinResourceSearch,
   testDllScene,
 } = window.PvzBetaDIYMaker;
 
@@ -27,6 +28,7 @@ const elements = {
   buttonComponentName: document.querySelector('#buttonComponentName'),
   buttonComponentMessage: document.querySelector('#buttonComponentMessage'),
   createButtonComponent: document.querySelector('#createButtonComponent'),
+  assetSearch: document.querySelector('#assetSearch'),
   assetList: document.querySelector('#assetList'),
   workspace: document.querySelector('.workspace'),
   canvasToolbar: document.querySelector('.canvas-toolbar'),
@@ -111,6 +113,7 @@ let resourceDrag = null;
 let canvasMove = null;
 let activeResourceFolder = 'root';
 let canvasClipboard = null;
+let assetSearchQuery = '';
 
 function getNode(nodeId) {
   return sceneState.getNode(nodeId);
@@ -144,6 +147,27 @@ function renderAssetTitle(folder) {
 
 function setResourceBindingVisibility(visible) {
   elements.resourceBinding.hidden = !visible;
+}
+
+function matchesAssetSearch(...values) {
+  return matchesPinyinResourceSearch(assetSearchQuery, ...values);
+}
+
+function clearAssetSearch() {
+  assetSearchQuery = '';
+  elements.assetSearch.value = '';
+}
+
+function renderAssetSearchTitle() {
+  elements.assetSectionTitle.replaceChildren();
+  const path = document.createElement('span');
+  path.className = 'resource-path';
+  const name = document.createElement('strong');
+  name.textContent = '搜索结果';
+  const detail = document.createElement('small');
+  detail.textContent = `“${assetSearchQuery}”`;
+  path.append(name, document.createTextNode(' / '), detail);
+  elements.assetSectionTitle.append(path);
 }
 
 function appendNativeResourceItem(container, resource) {
@@ -206,6 +230,47 @@ function createButtonResourceItem(component) {
   main.append(defaultThumb, description, actions);
   item.append(main);
   return item;
+}
+
+function renderAssetSearchResults() {
+  setResourceBindingVisibility(false);
+  renderAssetSearchTitle();
+  elements.assetList.replaceChildren();
+  elements.assetList.classList.remove('icon-view');
+  let count = 0;
+
+  if (boundResources) {
+    listImageResources(boundResources.manifest)
+      .filter((resource) => {
+        const catalogEntry = ddImageCatalog.find((entry) => entry.name === resource.id);
+        return matchesAssetSearch(resource.id, catalogEntry?.address, catalogEntry?.name);
+      })
+      .forEach((resource) => {
+        appendNativeResourceItem(elements.assetList, resource);
+        count += 1;
+      });
+  }
+
+  customAssetLibrary.assets
+    .filter((asset) => matchesAssetSearch(asset.name, asset.id, '自定义贴图'))
+    .forEach((asset) => {
+      appendCustomResourceItem(elements.assetList, asset);
+      count += 1;
+    });
+
+  buttonComponentLibrary.list()
+    .filter((component) => matchesAssetSearch(component.name, '按钮控件'))
+    .forEach((component) => {
+      elements.assetList.append(createButtonResourceItem(component));
+      count += 1;
+    });
+
+  if (!count) {
+    const empty = document.createElement('div');
+    empty.className = 'button-resource-empty';
+    empty.textContent = '没有匹配的资源';
+    elements.assetList.append(empty);
+  }
 }
 
 function renderNativeImageFolder() {
@@ -440,14 +505,14 @@ function renderButtonResourcePicker() {
   if (!elements.buttonResourcePickerDialog.open && !activeButtonPickerState) return;
   const renderVersion = ++buttonPickerRenderVersion;
   clearButtonResourcePickerPreviews();
-  const query = elements.buttonResourcePickerSearch.value.trim().toLowerCase();
+  const query = elements.buttonResourcePickerSearch.value.trim();
   elements.buttonResourcePickerList.replaceChildren();
   document.querySelectorAll('[data-button-picker-tab]').forEach((tab) => {
     tab.classList.toggle('is-active', tab.dataset.buttonPickerTab === activeButtonPickerTab);
   });
 
   if (activeButtonPickerTab === 'custom') {
-    const assets = customAssetLibrary.assets.filter((asset) => asset.name.toLowerCase().includes(query));
+    const assets = customAssetLibrary.assets.filter((asset) => matchesPinyinResourceSearch(query, asset.name, asset.id));
     const importButton = document.createElement('button');
     importButton.type = 'button';
     importButton.className = 'button-resource-picker-import';
@@ -472,7 +537,10 @@ function renderButtonResourcePicker() {
     return;
   }
 
-  const resources = listImageResources(boundResources.manifest).filter((resource) => resource.id.toLowerCase().includes(query));
+  const resources = listImageResources(boundResources.manifest).filter((resource) => {
+    const catalogEntry = ddImageCatalog.find((entry) => entry.name === resource.id);
+    return matchesPinyinResourceSearch(query, resource.id, catalogEntry?.address, catalogEntry?.name);
+  });
   if (!resources.length) {
     elements.buttonResourcePickerList.textContent = '没有匹配的原生贴图。';
     return;
@@ -1281,6 +1349,8 @@ function attachEvents() {
   document.addEventListener('click', (event) => {
     const nodeElement = event.target.closest('[data-node-id]');
     if (nodeElement) selectNode(nodeElement.dataset.nodeId);
+    const resourceNavigation = event.target.closest('[data-open-image-folder], [data-open-native-folder], [data-open-custom-folder], [data-open-button-folder], [data-open-text-folder], [data-resource-folder]');
+    if (resourceNavigation) clearAssetSearch();
     if (event.target.closest('[data-open-image-folder]')) renderImageFolder();
     if (event.target.closest('[data-open-native-folder]')) renderNativeImageFolder();
     if (event.target.closest('[data-open-custom-folder]')) renderCustomImageFolder();
@@ -1343,6 +1413,20 @@ function attachEvents() {
   */
 
   elements.buttonResourcePickerSearch.addEventListener('input', renderButtonResourcePicker);
+  elements.assetSearch.addEventListener('input', () => {
+    assetSearchQuery = elements.assetSearch.value.trim();
+    if (assetSearchQuery) {
+      renderAssetSearchResults();
+      return;
+    }
+    if (activeResourceFolder === 'native') renderNativeImageFolder();
+    else if (activeResourceFolder === 'custom') renderCustomImageFolder();
+    else if (activeResourceFolder === 'button') renderButtonFolder();
+    else if (activeResourceFolder === 'text') renderTextFolder();
+    else if (activeResourceFolder === 'images') renderImageFolder();
+    else renderResourceRoot();
+  });
+
   elements.buttonDeleteDialog.addEventListener('close', () => {
     pendingButtonDeleteId = null;
   });
