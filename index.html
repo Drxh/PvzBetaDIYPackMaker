@@ -5,7 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#14161c" />
     <title>PvZ Beta DIY Pack Maker</title>
-    <link rel="stylesheet" href="styles.css?v=20261111-8" />
+    <!-- [DIY新增-按钮编辑弹窗] 保留旧版样式引用作为回退记录；新版本号用于刷新浏览器缓存。 -->
+    <!-- [DIY新增-按钮控件制作器] 保留上一版样式引用；当前按钮控件制作器与图层树使用新样式版本。 -->
+    <!-- <link rel="stylesheet" href="styles.css?v=20261111-10" /> -->
+    <link rel="stylesheet" href="styles.css?v=20261111-18" />
   </head>
   <body>
     <main class="app-shell">
@@ -24,7 +27,6 @@
       <section class="workspace">
         <aside class="asset-panel">
           <div class="panel-heading"><span>资源</span><button class="icon-button" type="button" title="重新读取资源">↻</button></div>
-          <label class="search"><span>⌕</span><input type="search" placeholder="筛选资源" /></label>
           <div class="asset-section-title" id="assetSectionTitle">资源目录</div>
           <div class="asset-list" id="assetList"></div>
           <section class="resource-binding" id="resourceBinding" aria-live="polite"><b>本地资源</b><small id="resourceBindingDetail">检查 resources.xml 与 images…</small><button id="recheckResources" type="button">重新检查</button></section>
@@ -87,6 +89,12 @@
             <h3>位置与尺寸 <span>800 × 600</span></h3>
             <div class="coordinate-grid"><label>X<input id="positionX" value="" /></label><label>Y<input id="positionY" value="" /></label><label>宽<input id="nodeWidth" value="" /></label><label>高<input id="nodeHeight" value="" /></label></div>
           </div>
+          <div class="property-group button-node-properties" id="buttonNodeProperties" hidden>
+            <h3>按钮控件 <span>Button</span></h3>
+            <label>控件来源<input id="buttonComponentReference" value="" readonly /></label>
+            <label class="button-node-disabled"><input id="buttonNodeDisabled" type="checkbox" /> 禁用状态</label>
+            <small>禁用时优先显示禁用贴图；未设置则显示默认贴图。</small>
+          </div>
             <div class="property-group">
             <h3>渲染</h3>
             <label>默认贴图<div class="resource-picker"><span id="ddImageName">0x006A72C8</span><button type="button">⌄</button></div></label>
@@ -118,6 +126,287 @@
         <div class="dialog-actions"><button value="close" type="submit">稍后</button><button id="reloadBoundResources" class="primary" type="button" disabled>加载并重新检查</button><button id="muteResourceWarning" type="button">不再提醒</button></div>
       </form>
     </dialog>
+    <!-- [DIY停用-按钮编辑器旧版占位] 保留第一阶段蓝色占位弹窗源码，当前由下方正式参数布局替代。 -->
+    <!--
+    <dialog class="button-editor-dialog" id="buttonEditorDialog" aria-label="按钮编辑器旧版占位">
+      <div class="button-editor-dialog__placeholder">
+        <p>这里将放置按钮编辑项，先完成UI，我后续再告诉你每个对应的功能应该干什么</p>
+        <p>然后要居中的，我这里只是示例</p>
+      </div>
+    </dialog>
+    -->
+    <!-- [DIY停用-按钮编辑器13参数布局] 第二阶段的通用参数面板不再作为当前 UI；完整源码保留在注释中，便于后续 AI 回滚或清理。
+    &lt;!-- [DIY新增-按钮编辑器参数布局] 正式按钮编辑面板：按状态、贴图、变换、点击区域和动作分组；仅提供 UI 控件，不创建节点或写入 JSON。 --&gt;
+    <dialog class="button-editor-dialog" id="buttonEditorDialog" aria-labelledby="buttonEditorTitle">
+      <section class="button-editor-shell">
+        <header class="button-editor-header">
+          <div class="button-editor-heading">
+            <span class="button-editor-mark" aria-hidden="true">▣</span>
+            <div>
+              <h2 id="buttonEditorTitle">按钮编辑器</h2>
+              <p>BUTTON COMPONENT <span>·</span> 13 个参数</p>
+            </div>
+          </div>
+          <div class="button-editor-header-actions">
+            <span class="button-editor-stage">UI 设计阶段</span>
+            <button class="button-editor-close" type="button" data-close-button-editor aria-label="关闭按钮编辑器" title="关闭">×</button>
+          </div>
+        </header>
+
+        &lt;!-- [DIY新增-按钮编辑器渲染规则说明] 展示用户提供的状态优先级，不在本阶段实现渲染逻辑。 --&gt;
+        <div class="button-editor-priority" role="note">
+          <span class="button-editor-priority-label">渲染优先级</span>
+          <div class="button-editor-priority-flow">
+            <b class="is-disabled">禁用</b><i>›</i><b>按下</b><i>›</i><b>悬浮</b><i>›</i><b>默认</b>
+          </div>
+          <small>禁用状态下不响应悬浮、按下或点击。</small>
+        </div>
+
+        <div class="button-editor-body">
+          <div class="button-editor-column">
+            <section class="button-editor-card">
+              <div class="button-editor-card-heading">
+                <span class="button-editor-card-icon">◈</span>
+                <div><h3>状态与绘制</h3><p>控制按钮显示条件和绘制顺序</p></div>
+              </div>
+              &lt;!-- [DIY新增-按钮参数0] visible：布尔值或条件表达式输入。 --&gt;
+              <div class="button-editor-field">
+                <div class="button-editor-field-heading"><label for="buttonVisible">可见条件 <code>[0]</code></label><span>Boolean / Expr</span></div>
+                <div class="button-editor-input-row"><input id="buttonVisible" data-button-param="0" value="true" spellcheck="false" /><button class="button-editor-fx" type="button" disabled title="条件表达式编辑器后续接入">fx</button></div>
+              </div>
+              &lt;!-- [DIY新增-按钮参数3] disabled：支持 true、false、null 或条件表达式。 --&gt;
+              <div class="button-editor-field">
+                <div class="button-editor-field-heading"><label for="buttonDisabled">禁用条件 <code>[3]</code></label><span>Boolean / Expr</span></div>
+                <div class="button-editor-input-row"><input id="buttonDisabled" data-button-param="3" value="false" spellcheck="false" /><button class="button-editor-fx" type="button" disabled title="条件表达式编辑器后续接入">fx</button></div>
+                <small>支持 true / false / null，也可填写条件表达式。</small>
+              </div>
+              &lt;!-- [DIY新增-按钮参数12] drawOrder：数值越小越先绘制。 --&gt;
+              <div class="button-editor-field">
+                <div class="button-editor-field-heading"><label for="buttonDrawOrder">绘制顺序 <code>[12]</code></label><span>Number</span></div>
+                <input id="buttonDrawOrder" class="button-editor-number" data-button-param="12" type="number" value="20" />
+              </div>
+            </section>
+
+            <section class="button-editor-card">
+              <div class="button-editor-card-heading">
+                <span class="button-editor-card-icon">▧</span>
+                <div><h3>贴图资源</h3><p>配置按钮在不同状态下使用的 DDImage</p></div>
+              </div>
+              &lt;!-- [DIY新增-按钮参数1] 默认贴图资源地址输入；资源选择功能后续接入。 --&gt;
+              <div class="button-editor-field">
+                <div class="button-editor-field-heading"><label for="buttonDefaultImage">默认贴图 <code>[1]</code></label><span>Required</span></div>
+                <div class="button-editor-input-row"><input id="buttonDefaultImage" data-button-param="1" value="0x006A72C8" spellcheck="false" /><button class="button-editor-pick" type="button" disabled title="贴图选择器后续接入">选择</button></div>
+              </div>
+              &lt;!-- [DIY新增-按钮参数2] 悬浮贴图资源地址；null 表示不单独设置悬浮贴图。 --&gt;
+              <div class="button-editor-field">
+                <div class="button-editor-field-heading"><label for="buttonHoverImage">悬浮贴图 <code>[2]</code></label><span>Nullable</span></div>
+                <div class="button-editor-input-row"><input id="buttonHoverImage" data-button-param="2" value="0x006A75AC" spellcheck="false" /><button class="button-editor-pick" type="button" disabled title="贴图选择器后续接入">选择</button></div>
+              </div>
+              &lt;!-- [DIY新增-按钮参数4] 禁用贴图资源地址；null 表示沿用默认贴图。 --&gt;
+              <div class="button-editor-field">
+                <div class="button-editor-field-heading"><label for="buttonDisabledImage">禁用贴图 <code>[4]</code></label><span>Nullable</span></div>
+                <div class="button-editor-input-row"><input id="buttonDisabledImage" data-button-param="4" value="null" spellcheck="false" /><button class="button-editor-pick" type="button" disabled title="贴图选择器后续接入">选择</button></div>
+                <small>null 表示禁用状态沿用默认贴图。</small>
+              </div>
+              &lt;!-- [DIY新增-按钮参数7] 按下贴图资源地址；允许填写 null。 --&gt;
+              <div class="button-editor-field">
+                <div class="button-editor-field-heading"><label for="buttonPressedImage">按下贴图 <code>[7]</code></label><span>Nullable</span></div>
+                <div class="button-editor-input-row"><input id="buttonPressedImage" data-button-param="7" value="0x006A75AC" spellcheck="false" /><button class="button-editor-pick" type="button" disabled title="贴图选择器后续接入">选择</button></div>
+              </div>
+            </section>
+          </div>
+
+          <div class="button-editor-column">
+            <section class="button-editor-card">
+              <div class="button-editor-card-heading">
+                <span class="button-editor-card-icon">⌖</span>
+                <div><h3>默认状态变换</h3><p>按钮默认位置与缩放比例</p></div>
+              </div>
+              &lt;!-- [DIY新增-按钮参数5] 默认位置：[x, y]。 --&gt;
+              <div class="button-editor-field">
+                <div class="button-editor-field-heading"><label>默认位置 <code>[5]</code></label><span>Array [x, y]</span></div>
+                <div class="button-editor-number-grid two"><label for="buttonDefaultX">X<input id="buttonDefaultX" data-button-param="5" type="number" value="100" /></label><label for="buttonDefaultY">Y<input id="buttonDefaultY" data-button-param="5" type="number" value="120" /></label></div>
+              </div>
+              &lt;!-- [DIY新增-按钮参数6] 默认缩放：勾选 null 时表示使用 [1, 1]。 --&gt;
+              <div class="button-editor-field">
+                <div class="button-editor-field-heading"><label>默认缩放 <code>[6]</code></label><span>Array [scaleX, scaleY]</span></div>
+                <label class="button-editor-null-option"><input type="checkbox" data-null-toggle="default-scale" data-button-param="6" checked /><span>使用默认缩放（null）</span><em data-null-status="default-scale" data-null-label="null · [1, 1]">null · [1, 1]</em></label>
+                <div class="button-editor-number-grid two is-null-fields"><label for="buttonDefaultScaleX">X<input id="buttonDefaultScaleX" data-null-fields="default-scale" data-button-param="6" type="number" value="1" step="0.01" disabled /></label><label for="buttonDefaultScaleY">Y<input id="buttonDefaultScaleY" data-null-fields="default-scale" data-button-param="6" type="number" value="1" step="0.01" disabled /></label></div>
+              </div>
+            </section>
+
+            <section class="button-editor-card">
+              <div class="button-editor-card-heading">
+                <span class="button-editor-card-icon">↘</span>
+                <div><h3>按下状态变换</h3><p>可继承默认位置和缩放，也可单独设置</p></div>
+              </div>
+              &lt;!-- [DIY新增-按钮参数8] 按下位置：勾选 null 时跟随默认位置。 --&gt;
+              <div class="button-editor-field">
+                <div class="button-editor-field-heading"><label>按下位置 <code>[8]</code></label><span>Nullable Array</span></div>
+                <label class="button-editor-null-option"><input type="checkbox" data-null-toggle="pressed-position" data-button-param="8" checked /><span>跟随默认位置（null）</span><em data-null-status="pressed-position" data-null-label="null · 继承 [100, 120]">null · 继承 [100, 120]</em></label>
+                <div class="button-editor-number-grid two is-null-fields"><label for="buttonPressedX">X<input id="buttonPressedX" data-null-fields="pressed-position" data-button-param="8" type="number" value="100" disabled /></label><label for="buttonPressedY">Y<input id="buttonPressedY" data-null-fields="pressed-position" data-button-param="8" type="number" value="120" disabled /></label></div>
+              </div>
+              &lt;!-- [DIY新增-按钮参数9] 按下缩放：勾选 null 时跟随默认缩放。 --&gt;
+              <div class="button-editor-field">
+                <div class="button-editor-field-heading"><label>按下缩放 <code>[9]</code></label><span>Nullable Array</span></div>
+                <label class="button-editor-null-option"><input type="checkbox" data-null-toggle="pressed-scale" data-button-param="9" checked /><span>跟随默认缩放（null）</span><em data-null-status="pressed-scale" data-null-label="null · 继承默认">null · 继承默认</em></label>
+                <div class="button-editor-number-grid two is-null-fields"><label for="buttonPressedScaleX">X<input id="buttonPressedScaleX" data-null-fields="pressed-scale" data-button-param="9" type="number" value="1" step="0.01" disabled /></label><label for="buttonPressedScaleY">Y<input id="buttonPressedScaleY" data-null-fields="pressed-scale" data-button-param="9" type="number" value="1" step="0.01" disabled /></label></div>
+              </div>
+            </section>
+          </div>
+
+          <div class="button-editor-column">
+            <section class="button-editor-card">
+              <div class="button-editor-card-heading">
+                <span class="button-editor-card-icon">▣</span>
+                <div><h3>点击区域</h3><p>定义按钮响应点击的矩形范围</p></div>
+              </div>
+              &lt;!-- [DIY新增-按钮参数10] 点击范围：[x, y, width, height]。 --&gt;
+              <div class="button-editor-field">
+                <div class="button-editor-field-heading"><label>点击范围 <code>[10]</code></label><span>Array [x, y, w, h]</span></div>
+                <div class="button-editor-number-grid two"><label for="buttonHitX">X<input id="buttonHitX" data-button-param="10" type="number" value="100" /></label><label for="buttonHitY">Y<input id="buttonHitY" data-button-param="10" type="number" value="120" /></label><label for="buttonHitWidth">宽度<input id="buttonHitWidth" data-button-param="10" type="number" value="120" min="0" /></label><label for="buttonHitHeight">高度<input id="buttonHitHeight" data-button-param="10" type="number" value="80" min="0" /></label></div>
+              </div>
+              <div class="button-editor-hit-preview" aria-hidden="true"><span></span><small>矩形点击范围示意</small></div>
+            </section>
+
+            <section class="button-editor-card button-editor-action-card">
+              <div class="button-editor-card-heading">
+                <span class="button-editor-card-icon">⌘</span>
+                <div><h3>点击动作</h3><p>触发时执行的函数或动作列表</p></div>
+              </div>
+              &lt;!-- [DIY新增-按钮参数11] 点击动作：每行暂按一个动作展示，具体编辑规则后续定义。 --&gt;
+              <div class="button-editor-field">
+                <div class="button-editor-field-heading"><label for="buttonClickActions">动作列表 <code>[11]</code></label><span>Array / Function / null</span></div>
+                <textarea id="buttonClickActions" data-button-param="11" rows="4" spellcheck="false">SetScenes(Page02)</textarea>
+                <small>示例：SetScenes(Page02)。后续再接入动作添加、排序和函数选择。</small>
+              </div>
+              <button class="button-editor-add-action" type="button" disabled title="动作列表编辑功能后续接入">＋ 添加动作</button>
+            </section>
+
+            <div class="button-editor-info-card">
+              <span class="button-editor-info-icon">i</span>
+              <p>当前为参数 UI 原型。贴图选择、条件表达式、动作编辑、创建按钮及 JSON 保存暂未接入。</p>
+            </div>
+          </div>
+        </div>
+
+        <footer class="button-editor-footer">
+          <span><i></i> 当前仅编辑界面，不会修改场景或资源数据</span>
+          <div><button class="button-editor-cancel" type="button" data-close-button-editor>关闭</button><button class="button-editor-confirm" type="button" disabled title="参数提交功能将在后续阶段实现">确定（待接入）</button></div>
+        </footer>
+      </section>
+    </dialog>
+    -->
+    <!-- [DIY新增-按钮控件制作器] 当前只配置按钮四种状态贴图，创建后作为左侧资源控件；不包含点击区域、点击动作或画布节点逻辑。 -->
+    <dialog class="button-editor-dialog button-component-dialog" id="buttonEditorDialog" aria-labelledby="buttonEditorTitle">
+      <section class="button-component-shell">
+        <header class="button-component-header">
+          <div class="button-component-title-wrap">
+            <span class="button-component-mark" aria-hidden="true">▣</span>
+            <div>
+              <h2 id="buttonEditorTitle">新建按钮控件</h2>
+              <p>BUTTON COMPONENT <span>·</span> 状态贴图配置</p>
+            </div>
+          </div>
+          <button class="button-component-close" type="button" data-close-button-editor aria-label="关闭按钮控件制作器" title="关闭">×</button>
+        </header>
+
+        <div class="button-component-body">
+          <!-- [DIY新增-按钮控件名称] 名称仅用于左侧资源栏识别，不映射到尚未定义的最终 JSON 字段。 -->
+          <label class="button-component-name-field" for="buttonComponentName">
+            <span>控件名称</span>
+            <input id="buttonComponentName" type="text" maxlength="48" autocomplete="off" value="按钮控件 01" />
+          </label>
+
+          <div class="button-component-section-heading">
+            <div><h3>按钮状态贴图</h3><p>从制作器贴图资源区选择各状态贴图</p></div>
+            <span>4 STATES</span>
+          </div>
+
+          <!-- 按钮预览画布保持 800×600 比例；只用于试验四种状态，不写入场景节点。 -->
+          <div class="button-editor-workbench">
+            <section class="button-live-canvas" id="buttonLiveCanvas" aria-label="按钮效果预览画布">
+              <button class="button-live-control" id="buttonLiveControl" type="button" aria-label="按钮状态预览"><span class="button-state-placeholder">▧</span></button>
+              <label class="button-preview-disabled"><input id="buttonPreviewDisabled" type="checkbox" /> <span>禁用状态</span></label>
+            </section>
+
+          <!-- [DIY新增-按钮四状态贴图卡片] 默认、悬浮、按下、禁用四种状态；默认贴图必选，其余状态可留空。 -->
+          <div class="button-state-grid">
+            <section class="button-state-card is-required" data-button-state-card="default">
+              <div class="button-state-card-heading">
+                <span class="button-state-index">01</span>
+                <div><h4>默认状态</h4><small>鼠标未操作时显示</small></div>
+                <span class="button-state-tag required">必选</span>
+              </div>
+              <div class="button-state-preview" data-button-preview="default"><span class="button-state-placeholder">▧</span></div>
+              <div class="button-state-file-row"><span class="button-state-file-name" data-button-file-name="default">尚未选择贴图</span><button type="button" class="button-state-clear" data-clear-button-image="default" disabled>清空</button><button type="button" class="button-state-pick" data-pick-button-image="default">选择贴图</button></div>
+            </section>
+
+            <section class="button-state-card" data-button-state-card="hover">
+              <div class="button-state-card-heading">
+                <span class="button-state-index">02</span>
+                <div><h4>悬浮状态</h4><small>鼠标移动到按钮上</small></div>
+                <span class="button-state-tag optional">可选</span>
+              </div>
+              <div class="button-state-preview" data-button-preview="hover"><span class="button-state-placeholder">▧</span></div>
+              <div class="button-state-file-row"><span class="button-state-file-name" data-button-file-name="hover">未设置，沿用默认</span><button type="button" class="button-state-clear" data-clear-button-image="hover" disabled>清空</button><button type="button" class="button-state-pick" data-pick-button-image="hover">选择贴图</button></div>
+            </section>
+
+            <section class="button-state-card" data-button-state-card="pressed">
+              <div class="button-state-card-heading">
+                <span class="button-state-index">03</span>
+                <div><h4>按下状态</h4><small>鼠标按住按钮时</small></div>
+                <span class="button-state-tag optional">可选</span>
+              </div>
+              <div class="button-state-preview" data-button-preview="pressed"><span class="button-state-placeholder">▧</span></div>
+              <div class="button-state-file-row"><span class="button-state-file-name" data-button-file-name="pressed">未设置，沿用默认</span><button type="button" class="button-state-clear" data-clear-button-image="pressed" disabled>清空</button><button type="button" class="button-state-pick" data-pick-button-image="pressed">选择贴图</button></div>
+            </section>
+
+            <section class="button-state-card" data-button-state-card="disabled">
+              <div class="button-state-card-heading">
+                <span class="button-state-index">04</span>
+                <div><h4>禁用状态</h4><small>按钮不可用时显示</small></div>
+                <span class="button-state-tag optional">可选</span>
+              </div>
+              <div class="button-state-preview" data-button-preview="disabled"><span class="button-state-placeholder">▧</span></div>
+              <div class="button-state-file-row"><span class="button-state-file-name" data-button-file-name="disabled">未设置，沿用默认</span><button type="button" class="button-state-clear" data-clear-button-image="disabled" disabled>清空</button><button type="button" class="button-state-pick" data-pick-button-image="disabled">选择贴图</button></div>
+            </section>
+          </div>
+          </div>
+
+          <p class="button-component-hint"><span>ⓘ</span> 默认状态贴图为必选项。预览画布中可直接悬浮、按住测试状态，创建后可从左侧「按钮」资源栏拖入画布。</p>
+          <p class="button-component-error" id="buttonComponentMessage" role="status" aria-live="polite"></p>
+        </div>
+
+        <footer class="button-component-footer">
+          <span><i></i> 创建的是可拖入画布的按钮资源控件</span>
+          <div><button class="button-component-cancel" type="button" data-close-button-editor>取消</button><button class="button-component-create" id="createButtonComponent" type="button" disabled>创建按钮控件</button></div>
+        </footer>
+      </section>
+    </dialog>
+    <dialog class="button-delete-dialog" id="buttonDeleteDialog" aria-labelledby="buttonDeleteTitle">
+      <section class="button-delete-shell">
+        <h2 id="buttonDeleteTitle">删除按钮控件？</h2>
+        <p id="buttonDeleteMessage">删除后将无法继续编辑此按钮控件。</p>
+        <div><button type="button" data-cancel-button-delete>取消</button><button type="button" class="button-delete-confirm" data-confirm-button-delete>删除</button></div>
+      </section>
+    </dialog>
+    <!-- 按钮状态贴图只能从制作器已加载的“贴图”资源中选择，不调用外部文件选择器。 -->
+    <dialog class="button-resource-picker-dialog" id="buttonResourcePickerDialog" aria-labelledby="buttonResourcePickerTitle">
+      <section class="button-resource-picker-shell">
+        <header class="button-resource-picker-header">
+          <div><h2 id="buttonResourcePickerTitle">选择按钮状态贴图</h2><p id="buttonResourcePickerState">从资源区贴图中选择</p></div>
+          <button type="button" class="button-component-close" data-close-button-resource-picker aria-label="关闭贴图选择器">×</button>
+        </header>
+        <div class="button-resource-picker-tabs">
+          <button type="button" data-button-picker-tab="native">原生贴图</button>
+          <button type="button" data-button-picker-tab="custom">自定义贴图</button>
+        </div>
+        <label class="button-resource-picker-search"><span>⌕</span><input id="buttonResourcePickerSearch" type="search" placeholder="筛选贴图" autocomplete="off" /></label>
+        <div class="button-resource-picker-list" id="buttonResourcePickerList" aria-live="polite"></div>
+        <footer class="button-resource-picker-footer"><span>仅显示左侧“贴图”资源区可用的素材</span><button type="button" data-close-button-resource-picker>取消</button></footer>
+      </section>
+    </dialog>
     <input id="xmlFileInput" type="file" accept=".xml,text/xml,application/xml" hidden />
     <input id="imagesDirectoryInput" type="file" webkitdirectory multiple hidden />
     <input id="customImageInput" type="file" accept="image/*" multiple hidden />
@@ -130,6 +419,11 @@
     <script src="src/editor/control-alignment-snapper.js?v=20261111-2"></script>
     <script src="src/editor/canvas-preferences.js?v=20261111-5"></script>
     <script src="src/editor/testdll-scene.js?v=20261110-11"></script>
-    <script src="app.js?v=20261111-16"></script>
+    <!-- [DIY新增-按钮编辑弹窗] 保留旧版脚本引用作为回退记录；新版本包含按钮弹窗打开逻辑。 -->
+    <!-- [DIY新增-按钮控件库模块] 管理按钮控件草稿、四种状态贴图及本次编辑会话中的资源对象。 -->
+    <script src="src/editor/button-component-library.js?v=20261111-4"></script>
+    <!-- [DIY新增-按钮控件制作器] 保留上一版 app.js 引用，当前控件制作器使用新缓存版本。 -->
+    <!-- <script src="app.js?v=20261111-18"></script> -->
+    <script src="app.js?v=20261111-25"></script>
   </body>
 </html>

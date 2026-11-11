@@ -28,6 +28,25 @@ function createSceneState(seedScene) {
     return node;
   }
 
+  // 按钮节点引用资源库中的按钮控件；不会复制四种状态贴图，避免资源与节点数据脱节。
+  function addButtonNode({ name, componentId, x, y, width, height }) {
+    const node = {
+      id: createNodeId('Button'),
+      name: String(name || '按钮控件'),
+      type: '按钮',
+      x: Math.round(x),
+      y: Math.round(y),
+      width: Math.max(1, Math.round(width)),
+      height: Math.max(1, Math.round(height)),
+      drawOrder: 10,
+      componentId: String(componentId || ''),
+      disabled: false,
+      action: 'null',
+    };
+    nodes.push(node);
+    return node;
+  }
+
   function createNodeId(type) {
     const prefix = type === '图片' ? 'Image' : String(type || 'Node');
     let nextIndex = 1;
@@ -66,7 +85,7 @@ function createSceneState(seedScene) {
     return nodes.splice(index, 1)[0];
   }
 
-  return Object.freeze({ nodes, getNode, addImageNode, pasteNode, changeDrawOrder, removeNode });
+  return Object.freeze({ nodes, getNode, addImageNode, addButtonNode, pasteNode, changeDrawOrder, removeNode });
 }
 
 window.PvzBetaDIYMaker = Object.assign(window.PvzBetaDIYMaker ?? {}, { createSceneState });
