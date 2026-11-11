@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#14161c" />
+    <title>PvZ Beta DIY Pack Maker</title>
+    <link rel="stylesheet" href="styles.css?v=20261111-8" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="topbar">
+        <div class="brand"><span class="brand-mark">β</span><span>DIY Pack Maker</span><small>Scenes 编辑器</small></div>
+        <div class="project-name"><span class="status-dot" id="resourceStatusDot"></span>未命名 DIY 包 <span class="divider"></span><span id="resourceStatus">正在检查本地资源…</span></div>
+        <div class="top-actions">
+          <button class="toolbar-button" type="button">保存</button>
+          <button class="toolbar-button primary" type="button">导出 DLL</button>
+          <button class="theme-switch" id="themeSwitch" type="button" aria-label="切换浅色或深色主题">
+            <span class="sun">☼</span><span class="theme-slider"></span><span class="moon">☾</span>
+          </button>
+        </div>
+      </header>
+
+      <section class="workspace">
+        <aside class="asset-panel">
+          <div class="panel-heading"><span>资源</span><button class="icon-button" type="button" title="重新读取资源">↻</button></div>
+          <label class="search"><span>⌕</span><input type="search" placeholder="筛选资源" /></label>
+          <div class="asset-section-title" id="assetSectionTitle">资源目录</div>
+          <div class="asset-list" id="assetList"></div>
+          <section class="resource-binding" id="resourceBinding" aria-live="polite"><b>本地资源</b><small id="resourceBindingDetail">检查 resources.xml 与 images…</small><button id="recheckResources" type="button">重新检查</button></section>
+        </aside>
+
+        <section class="editor-area">
+          <div class="canvas-toolbar">
+            <div class="crumbs"><span>Scenes</span><b>/</b><strong>Page01</strong></div>
+            <div class="canvas-tools">
+              <button class="tool-selected" type="button">↖ 选择</button>
+              <details class="canvas-dropdown" id="gridMenu">
+                <summary>▦ 网格</summary>
+                <div class="canvas-dropdown-panel">
+                  <label>间隔
+                    <select id="gridSelect" aria-label="网格间隔">
+                      <option value="off">关闭</option>
+                      <option value="10">10 px</option>
+                      <option value="20">20 px</option>
+                      <option value="40">40 px</option>
+                      <option value="80">80 px</option>
+                    </select>
+                  </label>
+                  <label>透明度 <output id="gridOpacityValue" for="gridOpacity">50%</output>
+                    <input id="gridOpacity" type="range" min="0" max="100" value="50" aria-label="网格透明度" />
+                  </label>
+                  <label class="grid-foreground-option"><input id="gridInFront" type="checkbox" checked /> 网格置于最前</label>
+                </div>
+              </details>
+              <details class="canvas-dropdown" id="snapMenu">
+                <summary>⌁ 吸附</summary>
+                <div class="canvas-dropdown-panel">
+                  <label class="snap-option"><input id="snapGridEnabled" type="checkbox" checked /> 吸附网格</label>
+                  <label class="snap-option"><input id="snapControlsEnabled" type="checkbox" checked /> 吸附控件</label>
+                  <small>控件对齐时显示辅助线与目标高亮。</small>
+                </div>
+              </details>
+              <button type="button">100%</button>
+            </div>
+          </div>
+          <div class="canvas-stage">
+            <div class="artboard" aria-label="800乘600场景预览">
+              <div class="scene-frame">
+                <div id="sceneCards"></div>
+                <div class="alignment-guides" id="alignmentGuides" aria-hidden="true"><i id="alignmentGuideX"></i><i id="alignmentGuideY"></i></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <aside class="inspector-panel">
+          <section class="properties-pane">
+            <div class="panel-heading"><span>属性</span><button class="icon-button" type="button" title="折叠属性">•••</button></div>
+            <div class="selection-label"><span class="selection-icon">▣</span><div><b id="selectedName">未选中节点</b><small id="selectedType">Scene 节点</small></div></div>
+            <div class="property-group">
+            <h3>基础</h3>
+            <label>节点名称<input id="nodeName" value="" /></label>
+            <label>可见条件<div class="condition"><span>✓</span><input value="true" /><button type="button">fx</button></div></label>
+          </div>
+            <div class="property-group">
+            <h3>位置与尺寸 <span>800 × 600</span></h3>
+            <div class="coordinate-grid"><label>X<input id="positionX" value="" /></label><label>Y<input id="positionY" value="" /></label><label>宽<input id="nodeWidth" value="" /></label><label>高<input id="nodeHeight" value="" /></label></div>
+          </div>
+            <div class="property-group">
+            <h3>渲染</h3>
+            <label>默认贴图<div class="resource-picker"><span id="ddImageName">0x006A72C8</span><button type="button">⌄</button></div></label>
+            <div class="ddimage-preview" id="ddImagePreview"><span>等待本地资源检查</span></div>
+            <small class="ddimage-info" id="ddImageInfo">DDImage 图像预览</small>
+            <label>层级<input id="drawOrder" value="" /></label>
+          </div>
+            <div class="property-group">
+            <h3>交互</h3>
+            <label>点击动作<textarea id="actionValue" rows="3"></textarea></label>
+            <button class="wide-action" type="button">＋ 添加动作</button>
+            </div>
+          </section>
+          <section class="right-layer-stack">
+            <div class="panel-heading"><span>图层</span><button class="icon-button" type="button" title="新增图层">＋</button></div>
+            <div id="layerList"></div>
+          </section>
+        </aside>
+      </section>
+
+      <footer class="statusbar"><span>● 本地预览就绪</span><span>坐标：<b id="statusCoordinate">—</b></span><span>缩放：67%</span><span>内存编辑 · 未保存</span></footer>
+    </main>
+    <dialog class="resource-dialog" id="resourceDialog">
+      <form method="dialog">
+        <h2>绑定本地游戏资源</h2>
+        <p id="resourceDialogMessage">需要同时选择 resources.xml 和 images 文件夹，才能读取 DDImage 对应图片。</p>
+        <div class="binding-choice"><span><b>resources.xml</b><small id="selectedXmlFile">尚未选择</small></span><button id="chooseXml" type="button">选择 XML</button></div>
+        <div class="binding-choice"><span><b>images 文件夹</b><small id="selectedImagesDirectory">尚未选择</small></span><button id="chooseImagesDirectory" type="button">选择文件夹</button></div>
+        <div class="dialog-actions"><button value="close" type="submit">稍后</button><button id="reloadBoundResources" class="primary" type="button" disabled>加载并重新检查</button><button id="muteResourceWarning" type="button">不再提醒</button></div>
+      </form>
+    </dialog>
+    <input id="xmlFileInput" type="file" accept=".xml,text/xml,application/xml" hidden />
+    <input id="imagesDirectoryInput" type="file" webkitdirectory multiple hidden />
+    <input id="customImageInput" type="file" accept="image/*" multiple hidden />
+    <script src="src/resources/ddimage-catalog.js?v=20261110-8"></script>
+    <script src="src/resources/resource-manifest.js?v=20261110-8"></script>
+    <script src="src/resources/local-resource-binding.js?v=20261110-8"></script>
+    <script src="src/resources/resource-binding-store.js?v=20261110-8"></script>
+    <script src="src/resources/custom-asset-library.js?v=20261110-12"></script>
+    <script src="src/editor/scene-state.js?v=20261111-5"></script>
+    <script src="src/editor/control-alignment-snapper.js?v=20261111-2"></script>
+    <script src="src/editor/canvas-preferences.js?v=20261111-5"></script>
+    <script src="src/editor/testdll-scene.js?v=20261110-11"></script>
+    <script src="app.js?v=20261111-16"></script>
+  </body>
+</html>
