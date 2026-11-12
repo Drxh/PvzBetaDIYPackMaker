@@ -19,7 +19,6 @@ function createSceneState(seedScene) {
       y: Math.round(y),
       width: imageWidth,
       height: imageHeight,
-      drawOrder: 10,
       ddImage,
       hoverDDImage: null,
       action: 'null',
@@ -28,8 +27,8 @@ function createSceneState(seedScene) {
     return node;
   }
 
-  // 按钮节点引用资源库中的按钮控件；不会复制四种状态贴图，避免资源与节点数据脱节。
-  function addButtonNode({ name, componentId, x, y, width, height }) {
+  // 按钮节点保存控件快照，使拖入画布后的节点与左侧控件模板相互独立。
+  function addButtonNode({ name, componentId, componentSnapshot, x, y, width, height }) {
     const node = {
       id: createNodeId('Button'),
       name: String(name || '按钮控件'),
@@ -38,9 +37,29 @@ function createSceneState(seedScene) {
       y: Math.round(y),
       width: Math.max(1, Math.round(width)),
       height: Math.max(1, Math.round(height)),
-      drawOrder: 10,
       componentId: String(componentId || ''),
+      // 画布节点持有自己的配置副本，后续编辑该节点不会修改左侧控件模板或其他节点。
+      buttonComponent: componentSnapshot ? structuredClone(componentSnapshot) : null,
       disabled: false,
+      action: 'null',
+    };
+    nodes.push(node);
+    return node;
+  }
+
+  // 字体节点只引用字体控件 ID；实际字形与样式由控件资源统一维护。
+  function addFontNode({ name, componentId, componentSnapshot, x, y, width, height }) {
+    const node = {
+      id: createNodeId('Font'),
+      name: String(name || '字体控件'),
+      type: '文字',
+      x: Math.round(x),
+      y: Math.round(y),
+      width: Math.max(1, Math.round(width)),
+      height: Math.max(1, Math.round(height)),
+      fontComponentId: String(componentId || ''),
+      // 字体节点同样独立保存样式，避免多个已拖入文字控件相互联动。
+      fontComponent: componentSnapshot ? structuredClone(componentSnapshot) : null,
       action: 'null',
     };
     nodes.push(node);
@@ -66,17 +85,24 @@ function createSceneState(seedScene) {
       name: `${snapshot.name} 副本`,
       x: Math.round(snapshot.x + offsetX),
       y: Math.round(snapshot.y + offsetY),
-      drawOrder: Number(snapshot.drawOrder) + 1,
     };
     nodes.push(node);
     return node;
   }
 
-  function changeDrawOrder(nodeId, delta) {
-    const node = getNode(nodeId);
-    if (!node || !Number.isFinite(Number(delta))) return null;
-    node.drawOrder = Math.max(0, Number(node.drawOrder) + Number(delta));
+  // nodes 数组就是图层顺序：数组末尾是最前层。导出时再按这里的顺序自动生成绘制序号。
+  function moveLayer(nodeId, delta) {
+    const sourceIndex = nodes.findIndex((node) => node.id === nodeId);
+    if (sourceIndex === -1 || !Number.isFinite(Number(delta))) return null;
+    const targetIndex = Math.max(0, Math.min(nodes.length - 1, sourceIndex + Math.sign(Number(delta))));
+    if (targetIndex === sourceIndex) return nodes[sourceIndex];
+    const [node] = nodes.splice(sourceIndex, 1);
+    nodes.splice(targetIndex, 0, node);
     return node;
+  }
+
+  function getLayerIndex(nodeId) {
+    return nodes.findIndex((node) => node.id === nodeId);
   }
 
   function removeNode(nodeId) {
@@ -85,7 +111,7 @@ function createSceneState(seedScene) {
     return nodes.splice(index, 1)[0];
   }
 
-  return Object.freeze({ nodes, getNode, addImageNode, addButtonNode, pasteNode, changeDrawOrder, removeNode });
+  return Object.freeze({ nodes, getNode, getLayerIndex, addImageNode, addButtonNode, addFontNode, pasteNode, moveLayer, removeNode });
 }
 
 window.PvzBetaDIYMaker = Object.assign(window.PvzBetaDIYMaker ?? {}, { createSceneState });

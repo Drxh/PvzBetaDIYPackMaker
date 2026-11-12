@@ -8,7 +8,7 @@
     <!-- [DIY新增-按钮编辑弹窗] 保留旧版样式引用作为回退记录；新版本号用于刷新浏览器缓存。 -->
     <!-- [DIY新增-按钮控件制作器] 保留上一版样式引用；当前按钮控件制作器与图层树使用新样式版本。 -->
     <!-- <link rel="stylesheet" href="styles.css?v=20261111-10" /> -->
-    <link rel="stylesheet" href="styles.css?v=20261111-18" />
+    <link rel="stylesheet" href="styles.css?v=20261112-18" />
   </head>
   <body>
     <main class="app-shell">
@@ -26,7 +26,7 @@
 
       <section class="workspace">
         <aside class="asset-panel">
-          <div class="panel-heading"><span>资源</span><button class="icon-button" type="button" title="重新读取资源">↻</button></div>
+          <div class="panel-heading"><span>资源</span></div>
           <label class="search"><span>⌕</span><input id="assetSearch" type="search" placeholder="筛选资源（支持拼音首字母）" autocomplete="off" /></label>
           <div class="asset-section-title" id="assetSectionTitle">资源目录</div>
           <div class="asset-list" id="assetList"></div>
@@ -101,7 +101,6 @@
             <label>默认贴图<div class="resource-picker"><span id="ddImageName">0x006A72C8</span><button type="button">⌄</button></div></label>
             <div class="ddimage-preview" id="ddImagePreview"><span>等待本地资源检查</span></div>
             <small class="ddimage-info" id="ddImageInfo">DDImage 图像预览</small>
-            <label>层级<input id="drawOrder" value="" /></label>
           </div>
             <div class="property-group">
             <h3>交互</h3>
@@ -327,7 +326,8 @@
           <!-- 按钮预览画布保持 800×600 比例；只用于试验四种状态，不写入场景节点。 -->
           <div class="button-editor-workbench">
             <section class="button-live-canvas" id="buttonLiveCanvas" aria-label="按钮效果预览画布">
-              <button class="button-live-control" id="buttonLiveControl" type="button" aria-label="按钮状态预览"><span class="button-state-placeholder">▧</span></button>
+              <button class="button-live-control" id="buttonLiveControl" type="button" aria-label="按钮状态预览"><span class="button-state-placeholder">▧</span><span class="button-live-children" id="buttonLiveChildren"></span></button>
+              <label class="button-preview-highlight" hidden><input id="buttonChildHighlight" type="checkbox" /> <span>高亮控件</span></label>
               <label class="button-preview-disabled"><input id="buttonPreviewDisabled" type="checkbox" /> <span>禁用状态</span></label>
             </section>
 
@@ -373,21 +373,118 @@
               <div class="button-state-file-row"><span class="button-state-file-name" data-button-file-name="disabled">未设置，沿用默认</span><button type="button" class="button-state-clear" data-clear-button-image="disabled" disabled>清空</button><button type="button" class="button-state-pick" data-pick-button-image="disabled">选择贴图</button></div>
             </section>
           </div>
+          <button class="button-child-manager-trigger" type="button" data-open-button-child-manager>子控件管理</button>
           </div>
 
-          <p class="button-component-hint"><span>ⓘ</span> 默认状态贴图为必选项。预览画布中可直接悬浮、按住测试状态，创建后可从左侧「按钮」资源栏拖入画布。</p>
           <p class="button-component-error" id="buttonComponentMessage" role="status" aria-live="polite"></p>
         </div>
 
-        <footer class="button-component-footer">
-          <span><i></i> 创建的是可拖入画布的按钮资源控件</span>
+        <footer class="button-component-footer is-actions-only">
           <div><button class="button-component-cancel" type="button" data-close-button-editor>取消</button><button class="button-component-create" id="createButtonComponent" type="button" disabled>创建按钮控件</button></div>
         </footer>
+
+        <!-- 子控件单独在按钮编辑器内管理；按钮节点固定存在且不可删除。 -->
+        <aside class="button-child-manager" id="buttonChildManager" aria-label="子控件管理" hidden>
+          <header class="button-child-manager-header">
+            <div><h3>子控件管理</h3><p>按钮节点固定在最底层</p></div>
+            <button type="button" class="button-component-close" data-close-button-child-manager aria-label="关闭子控件管理">×</button>
+          </header>
+          <div class="button-child-manager-body">
+            <div class="button-child-manager-actions" role="group" aria-label="添加子控件">
+              <button type="button" data-add-button-child="image">＋ 添加贴图</button>
+              <button type="button" data-add-button-child="text">＋ 添加文字</button>
+            </div>
+            <div class="button-child-layer-list" id="buttonChildLayers" role="listbox" aria-label="按钮子控件图层"></div>
+          </div>
+          <footer class="button-child-manager-footer">使用 +、- 调整图层；Delete 删除子控件</footer>
+        </aside>
+
+        <!-- 贴图子控件使用相对按钮节点的坐标及原有 image 缩放语义。 -->
+        <aside class="button-child-image-editor" id="buttonChildImageEditor" aria-label="编辑贴图子控件" hidden>
+          <header class="button-child-manager-header">
+            <div><h3 id="buttonChildImageTitle">编辑贴图子控件</h3><p>配置贴图与禁用显示条件</p></div>
+            <button type="button" class="button-component-close" data-close-button-child-image-editor aria-label="关闭贴图子控件编辑">×</button>
+          </header>
+          <div class="button-child-image-editor-body">
+            <section class="button-state-card is-required button-child-image-card">
+              <div class="button-state-card-heading"><span class="button-state-index">01</span><div><h4>默认贴图</h4><small>按钮正常状态下显示</small></div></div>
+              <div class="button-state-preview" id="buttonChildImagePreview"><span class="button-state-placeholder">▧</span></div>
+              <div class="button-state-file-row"><span class="button-state-file-name" id="buttonChildImageFileName">尚未选择贴图</span><button type="button" class="button-state-clear" id="clearButtonChildImage" disabled>清空</button><button type="button" class="button-state-pick" id="pickButtonChildImage">选择贴图</button></div>
+            </section>
+            <section class="button-child-geometry" aria-label="贴图位置与大小">
+              <div class="button-child-geometry-heading"><h4>相对坐标与缩放</h4><label class="button-child-aspect"><input id="buttonChildLockAspect" type="checkbox" checked /> 等比缩放</label></div>
+              <div class="button-child-geometry-fields">
+                <label for="buttonChildX"><span>X</span><input id="buttonChildX" type="number" step="1" value="0" /></label>
+                <label for="buttonChildY"><span>Y</span><input id="buttonChildY" type="number" step="1" value="0" /></label>
+                <label for="buttonChildScaleX"><span>宽度缩放</span><input id="buttonChildScaleX" type="number" min="0.01" step="0.01" value="1" /></label>
+                <label for="buttonChildScaleY"><span>高度缩放</span><input id="buttonChildScaleY" type="number" min="0.01" step="0.01" value="1" /></label>
+              </div>
+            </section>
+            <label class="button-child-option"><input id="buttonChildDisabledOnly" type="checkbox" /> <span>仅禁用状态显示</span></label>
+          </div>
+          <footer class="button-child-manager-footer"><button type="button" data-close-button-child-image-editor>返回子控件管理</button></footer>
+        </aside>
+      </section>
+    </dialog>
+    <!-- [DIY新增-文字控件制作器] 创建可复用的字体控件模板；拖入画布后由节点保存独立配置副本。 -->
+    <dialog class="text-component-dialog" id="textEditorDialog" aria-labelledby="textEditorTitle">
+      <section class="text-component-shell">
+        <header class="text-component-header">
+          <div class="text-component-title-wrap">
+            <span class="text-component-mark" aria-hidden="true">T</span>
+            <div><h2 id="textEditorTitle">新建字体控件</h2><p>FONT COMPONENT <span>·</span> 文字样式</p></div>
+          </div>
+          <button class="text-component-close" type="button" data-close-text-editor aria-label="关闭文字控件制作器" title="关闭">×</button>
+        </header>
+
+        <div class="text-component-body">
+          <section class="text-preview-canvas" aria-label="文字效果预览画布">
+            <span class="text-preview-canvas-label">字体控件预览 · 800 × 600</span>
+            <p class="text-preview-value" id="textPreviewValue">示例文字</p>
+          </section>
+
+          <section class="text-component-properties">
+            <label class="text-component-name-field" for="textComponentName"><span>控件名称</span><input id="textComponentName" type="text" maxlength="48" autocomplete="off" value="文字控件 01" /></label>
+            <label class="text-content-field" for="textComponentContent"><span>文字内容</span><textarea id="textComponentContent" rows="3" maxlength="240" spellcheck="false">示例文字</textarea></label>
+
+            <div class="text-property-group">
+              <div class="text-property-heading"><h3>字体</h3><div class="text-font-actions"><button class="text-system-fonts" id="loadCustomFont" type="button">加载自定义字体</button><button class="text-system-fonts" id="readSystemFonts" type="button">读取系统字体</button></div></div>
+              <label class="text-field-wide" for="textFontFamily"><span>字体名称</span><select id="textFontFamily"><option value="Microsoft YaHei" selected>微软雅黑（Microsoft YaHei）</option><option value="SimSun">宋体（SimSun）</option><option value="SimHei">黑体（SimHei）</option><option value="KaiTi">楷体（KaiTi）</option><option value="FangSong">仿宋（FangSong）</option><option value="Segoe UI">Segoe UI</option><option value="Arial">Arial</option><option value="Times New Roman">Times New Roman</option><option value="Courier New">Courier New</option></select></label>
+              <div class="text-field-grid three">
+                <label for="textFontSize"><span>字号</span><input id="textFontSize" type="number" min="1" max="240" value="36" /></label>
+                <label for="textFontWeight"><span>字重</span><select id="textFontWeight"><option value="50">细体（若字体支持 50 字重）</option><option value="400">常规</option><option value="700" selected>粗体</option></select></label>
+                <label class="text-toggle-field"><input id="textFontItalic" type="checkbox" /><span>倾斜</span></label>
+              </div>
+              <label class="text-field-wide" for="textAlign"><span>对齐</span><select id="textAlign"><option value="left">左对齐</option><option value="center" selected>居中</option><option value="right">右对齐</option></select></label>
+            </div>
+
+            <div class="text-property-group">
+              <div class="text-property-heading"><h3>颜色与描边</h3><small>描边可为空</small></div>
+              <div class="text-color-row"><label for="textColor"><span>文字颜色</span><input id="textColor" type="color" value="#ffffff" /></label><label class="text-toggle-field"><input id="textStrokeEnabled" type="checkbox" /><span>启用描边</span></label></div>
+              <div class="text-field-grid three" id="textStrokeFields" hidden>
+                <label for="textStrokeColor"><span>描边颜色</span><input id="textStrokeColor" type="color" value="#111827" /></label>
+                <label for="textStrokeWidth"><span>描边宽度</span><input id="textStrokeWidth" type="number" min="0" max="32" value="2" /></label>
+              </div>
+            </div>
+
+            <div class="text-property-group">
+              <div class="text-property-heading"><h3>阴影</h3><label class="text-toggle-field"><input id="textShadowEnabled" type="checkbox" /><span>启用阴影</span></label></div>
+              <div class="text-field-grid four" id="textShadowFields" hidden>
+                <label for="textShadowColor"><span>颜色</span><input id="textShadowColor" type="color" value="#000000" /></label>
+                <label for="textShadowX"><span>X</span><input id="textShadowX" type="number" min="-80" max="80" value="2" /></label>
+                <label for="textShadowY"><span>Y</span><input id="textShadowY" type="number" min="-80" max="80" value="2" /></label>
+                <label for="textShadowBlur"><span>模糊</span><input id="textShadowBlur" type="number" min="0" max="80" value="0" /></label>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <footer class="text-component-footer"><span><i></i> 创建后可从左侧“文字”目录拖入画布，画布节点会独立保存配置</span><div><button type="button" class="text-component-cancel" data-close-text-editor>取消</button><button type="button" class="text-component-create" id="createFontComponent">创建字体控件</button></div></footer>
       </section>
     </dialog>
     <dialog class="button-delete-dialog" id="buttonDeleteDialog" aria-labelledby="buttonDeleteTitle">
       <section class="button-delete-shell">
-        <h2 id="buttonDeleteTitle">删除按钮控件？</h2>
+        <h2 id="buttonDeleteTitle">删除控件？</h2>
         <p id="buttonDeleteMessage">删除后将无法继续编辑此按钮控件。</p>
         <div><button type="button" data-cancel-button-delete>取消</button><button type="button" class="button-delete-confirm" data-confirm-button-delete>删除</button></div>
       </section>
@@ -411,22 +508,28 @@
     <input id="xmlFileInput" type="file" accept=".xml,text/xml,application/xml" hidden />
     <input id="imagesDirectoryInput" type="file" webkitdirectory multiple hidden />
     <input id="customImageInput" type="file" accept="image/*" multiple hidden />
+    <input id="customFontInput" type="file" accept=".ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff,font/woff2" hidden />
     <script src="https://cdn.jsdelivr.net/npm/pinyin-pro@3.29.5/dist/index.js"></script>
     <script src="src/resources/ddimage-catalog.js?v=20261110-8"></script>
     <script src="src/resources/resource-manifest.js?v=20261110-8"></script>
     <script src="src/resources/local-resource-binding.js?v=20261110-8"></script>
     <script src="src/resources/resource-binding-store.js?v=20261110-8"></script>
-    <script src="src/resources/custom-asset-library.js?v=20261110-12"></script>
+    <script src="src/resources/custom-asset-library.js?v=20261112-13"></script>
+    <script src="src/resources/custom-font-library.js?v=20261112-1"></script>
+    <script src="src/resources/system-font-catalog.js?v=20261112-2"></script>
     <script src="src/search/pinyin-resource-search.js?v=20261111-1"></script>
-    <script src="src/editor/scene-state.js?v=20261111-5"></script>
+    <script src="src/editor/scene-state.js?v=20261112-6"></script>
     <script src="src/editor/control-alignment-snapper.js?v=20261111-2"></script>
     <script src="src/editor/canvas-preferences.js?v=20261111-5"></script>
     <script src="src/editor/testdll-scene.js?v=20261110-11"></script>
     <!-- [DIY新增-按钮编辑弹窗] 保留旧版脚本引用作为回退记录；新版本包含按钮弹窗打开逻辑。 -->
     <!-- [DIY新增-按钮控件库模块] 管理按钮控件草稿、四种状态贴图及本次编辑会话中的资源对象。 -->
-    <script src="src/editor/button-component-library.js?v=20261111-4"></script>
+    <script src="src/editor/button-component-library.js?v=20261112-7"></script>
+  <script src="src/editor/button-child-layer-manager.js?v=20261112-7"></script>
+    <script src="src/editor/font-component-library.js?v=20261112-2"></script>
+    <script src="src/editor/text-component-preview.js?v=20261112-4"></script>
     <!-- [DIY新增-按钮控件制作器] 保留上一版 app.js 引用，当前控件制作器使用新缓存版本。 -->
     <!-- <script src="app.js?v=20261111-18"></script> -->
-    <script src="app.js?v=20261111-26"></script>
+  <script src="app.js?v=20261112-29"></script>
   </body>
 </html>

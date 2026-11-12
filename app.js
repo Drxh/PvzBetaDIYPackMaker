@@ -8,7 +8,12 @@ const {
   loadSavedResourceBinding,
   saveResourceBinding,
   createCustomAssetLibrary,
+  createCustomFontLibrary,
   createButtonComponentLibrary,
+  createButtonChildLayerManager,
+  createFontComponentLibrary,
+  createTextComponentPreview,
+  readSystemFontFamilies,
   createSceneState,
   createCanvasPreferences,
   createControlAlignmentSnapper,
@@ -28,6 +33,46 @@ const elements = {
   buttonComponentName: document.querySelector('#buttonComponentName'),
   buttonComponentMessage: document.querySelector('#buttonComponentMessage'),
   createButtonComponent: document.querySelector('#createButtonComponent'),
+  buttonChildManager: document.querySelector('#buttonChildManager'),
+  buttonChildLayers: document.querySelector('#buttonChildLayers'),
+  buttonChildImageEditor: document.querySelector('#buttonChildImageEditor'),
+  buttonChildImageTitle: document.querySelector('#buttonChildImageTitle'),
+  buttonChildImagePreview: document.querySelector('#buttonChildImagePreview'),
+  buttonChildImageFileName: document.querySelector('#buttonChildImageFileName'),
+  clearButtonChildImage: document.querySelector('#clearButtonChildImage'),
+  pickButtonChildImage: document.querySelector('#pickButtonChildImage'),
+  buttonChildDisabledOnly: document.querySelector('#buttonChildDisabledOnly'),
+  buttonChildHighlight: document.querySelector('#buttonChildHighlight'),
+  buttonChildX: document.querySelector('#buttonChildX'),
+  buttonChildY: document.querySelector('#buttonChildY'),
+  buttonChildScaleX: document.querySelector('#buttonChildScaleX'),
+  buttonChildScaleY: document.querySelector('#buttonChildScaleY'),
+  buttonChildLockAspect: document.querySelector('#buttonChildLockAspect'),
+  textEditorDialog: document.querySelector('#textEditorDialog'),
+  textEditorTitle: document.querySelector('#textEditorTitle'),
+  textComponentName: document.querySelector('#textComponentName'),
+  textComponentContent: document.querySelector('#textComponentContent'),
+  textFontFamily: document.querySelector('#textFontFamily'),
+  textFontSize: document.querySelector('#textFontSize'),
+  textFontWeight: document.querySelector('#textFontWeight'),
+  textFontItalic: document.querySelector('#textFontItalic'),
+  textAlign: document.querySelector('#textAlign'),
+  textColor: document.querySelector('#textColor'),
+  textStrokeEnabled: document.querySelector('#textStrokeEnabled'),
+  textStrokeColor: document.querySelector('#textStrokeColor'),
+  textStrokeWidth: document.querySelector('#textStrokeWidth'),
+  textStrokeFields: document.querySelector('#textStrokeFields'),
+  textShadowEnabled: document.querySelector('#textShadowEnabled'),
+  textShadowColor: document.querySelector('#textShadowColor'),
+  textShadowX: document.querySelector('#textShadowX'),
+  textShadowY: document.querySelector('#textShadowY'),
+  textShadowBlur: document.querySelector('#textShadowBlur'),
+  textShadowFields: document.querySelector('#textShadowFields'),
+  textPreviewValue: document.querySelector('#textPreviewValue'),
+  readSystemFonts: document.querySelector('#readSystemFonts'),
+  loadCustomFont: document.querySelector('#loadCustomFont'),
+  customFontInput: document.querySelector('#customFontInput'),
+  createFontComponent: document.querySelector('#createFontComponent'),
   assetSearch: document.querySelector('#assetSearch'),
   assetList: document.querySelector('#assetList'),
   workspace: document.querySelector('.workspace'),
@@ -54,15 +99,16 @@ const elements = {
   positionY: document.querySelector('#positionY'),
   nodeWidth: document.querySelector('#nodeWidth'),
   nodeHeight: document.querySelector('#nodeHeight'),
-  drawOrder: document.querySelector('#drawOrder'),
   actionValue: document.querySelector('#actionValue'),
   buttonNodeProperties: document.querySelector('#buttonNodeProperties'),
   buttonComponentReference: document.querySelector('#buttonComponentReference'),
   buttonNodeDisabled: document.querySelector('#buttonNodeDisabled'),
   buttonLiveCanvas: document.querySelector('#buttonLiveCanvas'),
   buttonLiveControl: document.querySelector('#buttonLiveControl'),
+  buttonLiveChildren: document.querySelector('#buttonLiveChildren'),
   buttonPreviewDisabled: document.querySelector('#buttonPreviewDisabled'),
   buttonDeleteDialog: document.querySelector('#buttonDeleteDialog'),
+  buttonDeleteTitle: document.querySelector('#buttonDeleteTitle'),
   buttonDeleteMessage: document.querySelector('#buttonDeleteMessage'),
   ddImageName: document.querySelector('#ddImageName'),
   ddImagePreview: document.querySelector('#ddImagePreview'),
@@ -93,14 +139,48 @@ const controlAlignmentSnapper = createControlAlignmentSnapper();
 const customAssetLibrary = createCustomAssetLibrary();
 // [DIY新增-按钮控件制作器] 按钮控件暂存在独立资源库中；后续接入拖拽画布时再扩展，不混入 Scene 节点。
 const buttonComponentLibrary = createButtonComponentLibrary();
+// 子控件图层仅在按钮控件编辑会话内管理，保存到按钮资源草稿而不触碰 Scenes JSON。
+const buttonChildLayerManager = createButtonChildLayerManager();
+const fontComponentLibrary = createFontComponentLibrary();
+const customFontLibrary = createCustomFontLibrary();
+const textComponentPreview = createTextComponentPreview({
+  canvas: document.querySelector('.text-preview-canvas'),
+  preview: elements.textPreviewValue,
+  content: elements.textComponentContent,
+  fontFamily: elements.textFontFamily,
+  fontSize: elements.textFontSize,
+  fontWeight: elements.textFontWeight,
+  italic: elements.textFontItalic,
+  textAlign: elements.textAlign,
+  textColor: elements.textColor,
+  strokeEnabled: elements.textStrokeEnabled,
+  strokeColor: elements.textStrokeColor,
+  strokeWidth: elements.textStrokeWidth,
+  strokeFields: elements.textStrokeFields,
+  shadowEnabled: elements.textShadowEnabled,
+  shadowColor: elements.textShadowColor,
+  shadowX: elements.textShadowX,
+  shadowY: elements.textShadowY,
+  shadowBlur: elements.textShadowBlur,
+  shadowFields: elements.textShadowFields,
+});
 let activeButtonDraft = null;
 let activeButtonPickerState = null;
+let activeButtonChildImageId = null;
 let activeButtonPickerTab = 'native';
+// 仅用于按钮控件制作器预览的两种拖动会话，不会影响场景画布的拖动逻辑。
+let buttonChildLayerDragId = null;
+let buttonChildCanvasDrag = null;
+// 子控件管理时默认关闭按钮状态交互；只有列表中选中主节点才允许预览按钮响应鼠标。
+let buttonPreviewMainNodeInteractive = false;
 let buttonPickerRenderVersion = 0;
 const buttonPickerObjectUrls = new Set();
 let buttonPreviewInteraction = 'default';
 let editingButtonComponentId = null;
 let pendingButtonDeleteId = null;
+let editingFontComponentId = null;
+let pendingFontDeleteId = null;
+let systemFontReadAttempted = false;
 const buttonImageStates = Object.freeze(['default', 'hover', 'pressed', 'disabled']);
 let boundResources = null;
 let activeNodeId = sceneState.nodes[0]?.id ?? null;
@@ -315,8 +395,12 @@ function renderCustomImageFolder() {
   activeResourceFolder = 'custom';
   setResourceBindingVisibility(false);
   renderAssetTitle('custom');
-  elements.assetList.classList.toggle('icon-view', resourceViewMode === 'icons');
-  elements.assetList.innerHTML = '<button class="import-custom-image" type="button" data-import-custom-image>＋ 导入自定义贴图</button>';
+  elements.assetList.classList.remove('is-external-drop-target');
+  const isIconView = resourceViewMode === 'icons';
+  elements.assetList.classList.toggle('icon-view', isIconView);
+  elements.assetList.innerHTML = isIconView
+    ? '<button class="import-custom-image is-icon-only" type="button" data-import-custom-image aria-label="导入自定义贴图" title="导入自定义贴图">＋</button>'
+    : '<button class="import-custom-image" type="button" data-import-custom-image>＋ 导入自定义贴图</button>';
 
   customAssetLibrary.assets.forEach((asset) => appendCustomResourceItem(elements.assetList, asset));
 }
@@ -368,6 +452,8 @@ function openButtonEditorDialog(componentId = null) {
   if (activeButtonDraft) buttonComponentLibrary.discardDraft(activeButtonDraft);
   editingButtonComponentId = component?.id ?? null;
   activeButtonDraft = buttonComponentLibrary.createDraft(component);
+  buttonChildLayerManager.reset(activeButtonDraft);
+  closeButtonChildManager();
   elements.buttonComponentName.value = component?.name ?? `按钮控件 ${buttonComponentLibrary.list().length + 1}`;
   elements.buttonEditorTitle.textContent = component ? '编辑按钮控件' : '新建按钮控件';
   elements.createButtonComponent.textContent = component ? '保存修改' : '创建按钮控件';
@@ -382,6 +468,242 @@ function openButtonEditorDialog(componentId = null) {
   });
   renderButtonLivePreview();
   if (!elements.buttonEditorDialog.open) elements.buttonEditorDialog.showModal();
+}
+
+function openButtonChildManager() {
+  if (!activeButtonDraft) return;
+  // 打开管理器本身不等于选中任何子控件，也不能自动触发预览高亮。
+  activeButtonChildImageId = null;
+  buttonPreviewMainNodeInteractive = false;
+  buttonPreviewInteraction = 'default';
+  buttonChildLayerManager.clearSelection();
+  elements.buttonChildHighlight.checked = false;
+  setButtonChildHighlightVisible(false);
+  renderButtonChildLayerManager();
+  renderButtonLivePreview();
+  elements.buttonChildManager.hidden = false;
+}
+
+function closeButtonChildManager() {
+  if (elements.buttonChildManager) elements.buttonChildManager.hidden = true;
+}
+
+function openButtonChildImageEditor(childId, { pickImage = false } = {}) {
+  const child = buttonChildLayerManager.list().find((layer) => layer.id === childId && layer.type === '贴图');
+  if (!child) return;
+  activeButtonChildImageId = child.id;
+  buttonPreviewMainNodeInteractive = false;
+  setButtonChildHighlightVisible(true);
+  buttonChildLayerManager.select(child.id);
+  closeButtonChildManager();
+  renderButtonChildImageEditor();
+  elements.buttonChildImageEditor.hidden = false;
+  if (pickImage) openButtonChildImagePicker();
+}
+
+function closeButtonChildImageEditor() {
+  elements.buttonChildHighlight.checked = false;
+  activeButtonChildImageId = null;
+  buttonPreviewMainNodeInteractive = false;
+  setButtonChildHighlightVisible(false);
+  elements.buttonChildImageEditor.hidden = true;
+  renderButtonLivePreview();
+  openButtonChildManager();
+}
+
+function getActiveButtonChildImage() {
+  return buttonChildLayerManager.list().find((layer) => layer.id === activeButtonChildImageId && layer.type === '贴图') ?? null;
+}
+
+function setButtonChildHighlightVisible(visible) {
+  elements.buttonChildHighlight.closest('.button-preview-highlight').hidden = !visible;
+}
+
+function renderButtonChildImageEditor() {
+  const child = getActiveButtonChildImage();
+  if (!child) return;
+  elements.buttonChildImageTitle.textContent = `编辑${child.name}`;
+  elements.buttonChildImagePreview.replaceChildren();
+  if (child.image?.objectUrl) {
+    const image = document.createElement('img');
+    image.src = child.image.objectUrl;
+    image.alt = child.image.name;
+    elements.buttonChildImagePreview.append(image);
+    elements.buttonChildImageFileName.textContent = child.image.name;
+    elements.buttonChildImageFileName.title = child.image.name;
+  } else {
+    elements.buttonChildImagePreview.append(Object.assign(document.createElement('span'), { className: 'button-state-placeholder', textContent: '▧' }));
+    elements.buttonChildImageFileName.textContent = '尚未选择贴图';
+    elements.buttonChildImageFileName.title = '';
+  }
+  elements.clearButtonChildImage.disabled = !child.image;
+  elements.buttonChildDisabledOnly.checked = Boolean(child.disabledOnly);
+  elements.buttonChildX.value = String(child.x ?? 0);
+  elements.buttonChildY.value = String(child.y ?? 0);
+  elements.buttonChildScaleX.value = String(child.scaleX ?? 1);
+  elements.buttonChildScaleY.value = String(child.scaleY ?? 1);
+  renderButtonLivePreview();
+}
+
+function openButtonChildImagePicker() {
+  if (!getActiveButtonChildImage()) return;
+  activeButtonPickerState = null;
+  activeButtonPickerTab = boundResources ? 'native' : 'custom';
+  document.querySelector('#buttonResourcePickerTitle').textContent = '选择贴图子控件贴图';
+  elements.buttonResourcePickerState.textContent = '为贴图子控件选择资源区贴图';
+  elements.buttonResourcePickerSearch.value = '';
+  renderButtonResourcePicker();
+  if (!elements.buttonResourcePickerDialog.open) elements.buttonResourcePickerDialog.showModal();
+}
+
+function renderButtonChildLayerManager() {
+  if (!elements.buttonChildLayers) return;
+  const selected = buttonChildLayerManager.getSelected();
+  const fragment = document.createDocumentFragment();
+  // 列表从最上层到最底层显示，按钮节点恒为最底层且不可删除。
+  buttonChildLayerManager.list().slice().reverse().forEach((layer) => {
+    const row = document.createElement('div');
+    row.className = `button-child-layer-row${layer.id === selected?.id ? ' is-selected' : ''}${layer.locked ? ' is-locked' : ''}`;
+    row.dataset.buttonChildLayerId = layer.id;
+    // 主节点只锁定删除，仍可和子控件一起调整前后图层。
+    row.draggable = true;
+    const select = document.createElement('button');
+    select.type = 'button';
+    select.className = 'button-child-layer-select';
+    select.dataset.buttonChildLayerId = layer.id;
+    select.setAttribute('role', 'option');
+    select.setAttribute('aria-selected', String(layer.id === selected?.id));
+    const icon = document.createElement('span');
+    icon.className = 'button-child-layer-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    const thumbnail = layer.locked ? activeButtonDraft?.images.default : layer.image;
+    if (thumbnail?.objectUrl) {
+      const image = document.createElement('img');
+      image.src = thumbnail.objectUrl;
+      image.alt = '';
+      icon.append(image);
+    } else {
+      icon.textContent = layer.type === '文字' ? 'T' : layer.type === '贴图' ? '▧' : '▣';
+    }
+    const summary = document.createElement('span');
+    const name = document.createElement('b');
+    name.textContent = layer.name;
+    const type = document.createElement('small');
+    type.textContent = layer.locked ? '' : layer.type;
+    summary.append(name, type);
+    select.append(icon, summary);
+    if (layer.locked) {
+      const lock = document.createElement('span');
+      lock.className = 'button-child-layer-lock';
+      lock.title = '主节点不可删除';
+      lock.textContent = '🔒';
+      select.append(lock);
+    }
+    row.append(select);
+    if (!layer.locked) {
+      const actions = document.createElement('span');
+      actions.className = 'button-child-layer-actions';
+      const edit = document.createElement('button');
+      edit.type = 'button';
+      edit.dataset.editButtonChild = layer.id;
+      edit.textContent = '编辑';
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'is-delete';
+      remove.dataset.deleteButtonChild = layer.id;
+      remove.textContent = '删除';
+      actions.append(edit, remove);
+      row.append(actions);
+    }
+    fragment.append(row);
+  });
+  elements.buttonChildLayers.replaceChildren(fragment);
+}
+
+function changeButtonChildLayerOrder(direction) {
+  if (!buttonChildLayerManager.moveSelected(direction)) return false;
+  renderButtonChildLayerManager();
+  return true;
+}
+
+function deleteSelectedButtonChild() {
+  if (!buttonChildLayerManager.removeSelected()) return false;
+  renderButtonChildLayerManager();
+  return true;
+}
+
+function updateButtonChildGeometryFromInputs(changedField = null) {
+  const child = getActiveButtonChildImage();
+  if (!child) return;
+  let scaleX = Number(elements.buttonChildScaleX.value);
+  let scaleY = Number(elements.buttonChildScaleY.value);
+  if (!Number.isFinite(scaleX) || scaleX <= 0) scaleX = child.scaleX ?? 1;
+  if (!Number.isFinite(scaleY) || scaleY <= 0) scaleY = child.scaleY ?? 1;
+  // 默认锁定比例；用户取消勾选后才允许横纵方向独立缩放。
+  if (elements.buttonChildLockAspect.checked) {
+    if (changedField === 'scaleX') {
+      const ratio = (child.scaleY ?? 1) / Math.max(.01, child.scaleX ?? 1);
+      scaleY = Math.round(scaleX * ratio * 100) / 100;
+      elements.buttonChildScaleY.value = String(scaleY);
+    } else if (changedField === 'scaleY') {
+      const ratio = (child.scaleX ?? 1) / Math.max(.01, child.scaleY ?? 1);
+      scaleX = Math.round(scaleY * ratio * 100) / 100;
+      elements.buttonChildScaleX.value = String(scaleX);
+    }
+  }
+  const updated = buttonChildLayerManager.setGeometry(child.id, {
+    x: elements.buttonChildX.value,
+    y: elements.buttonChildY.value,
+    scaleX,
+    scaleY,
+  });
+  if (!updated) return;
+  renderButtonLivePreview();
+}
+
+function beginButtonChildCanvasDrag(event) {
+  // 图层可能被主节点或其他子控件遮住。只要列表中已选中一个贴图，
+  // 在预览画布任意位置拖拽都应移动该贴图，不能依赖鼠标先点到它本身。
+  if (event.button !== 0 || !activeButtonChildImageId || buttonPreviewMainNodeInteractive) return;
+  const image = [...elements.buttonLiveChildren.querySelectorAll('[data-button-child-image-id]')]
+    .find((entry) => entry.dataset.buttonChildImageId === activeButtonChildImageId);
+  if (!image) return;
+  const child = getActiveButtonChildImage();
+  if (!child) return;
+  buttonChildCanvasDrag = {
+    childId: child.id,
+    image,
+    pointerId: event.pointerId,
+    startClientX: event.clientX,
+    startClientY: event.clientY,
+    startX: Number(child.x ?? 0),
+    startY: Number(child.y ?? 0),
+  };
+  image.setPointerCapture?.(event.pointerId);
+  image.classList.add('is-moving');
+  event.preventDefault();
+  event.stopPropagation();
+}
+
+function moveButtonChildCanvasDrag(event) {
+  const dragging = buttonChildCanvasDrag;
+  if (!dragging || event.pointerId !== dragging.pointerId) return;
+  const x = Math.round(dragging.startX + event.clientX - dragging.startClientX);
+  const y = Math.round(dragging.startY + event.clientY - dragging.startClientY);
+  buttonChildLayerManager.setGeometry(dragging.childId, { x, y });
+  dragging.image.style.left = `${x}px`;
+  dragging.image.style.top = `${y}px`;
+  elements.buttonChildX.value = String(x);
+  elements.buttonChildY.value = String(y);
+  event.preventDefault();
+}
+
+function finishButtonChildCanvasDrag(event) {
+  const dragging = buttonChildCanvasDrag;
+  if (!dragging || (event.pointerId !== undefined && event.pointerId !== dragging.pointerId)) return;
+  dragging.image.releasePointerCapture?.(dragging.pointerId);
+  buttonChildCanvasDrag = null;
+  renderButtonLivePreview();
 }
 
 // [DIY新增-按钮控件制作器] 按预览区域的可用空间等比缩放：大图缩小、小图放大，始终完整可见。
@@ -445,19 +767,59 @@ function renderButtonLivePreview() {
   if (!elements.buttonLiveControl || !activeButtonDraft) return;
   const state = elements.buttonPreviewDisabled.checked ? 'disabled' : buttonPreviewInteraction;
   const image = activeButtonDraft.images[state] ?? activeButtonDraft.images.default;
-  elements.buttonLiveControl.disabled = elements.buttonPreviewDisabled.checked;
+  const highlightedChildId = !elements.buttonChildHighlight.checked ? null : activeButtonChildImageId;
+  const baseLayerOrder = Math.max(1, buttonChildLayerManager.list().findIndex((layer) => layer.id === 'button-base') + 1);
+  // 编辑子控件时仍允许在“禁用状态”预览里拖动它；状态切换逻辑继续由复选框锁定。
+  // 管理子控件时不能禁用原生 button，否则子贴图也会失去 pointer 事件，无法拖动。
+  const editingChildren = !elements.buttonChildManager.hidden || !elements.buttonChildImageEditor.hidden;
+  elements.buttonLiveControl.disabled = elements.buttonPreviewDisabled.checked && !editingChildren;
+  elements.buttonLiveControl.classList.toggle('is-dimmed', Boolean(highlightedChildId));
+  // 子控件容器放在主按钮节点内，坐标从主按钮左上角开始计算。
   elements.buttonLiveControl.replaceChildren();
   if (!image) {
     const placeholder = document.createElement('span');
     placeholder.className = 'button-state-placeholder';
     placeholder.textContent = '▧';
-    elements.buttonLiveControl.append(placeholder);
+    elements.buttonLiveControl.append(placeholder, elements.buttonLiveChildren);
+    renderButtonLiveChildren(highlightedChildId);
     return;
   }
   const previewImage = document.createElement('img');
   previewImage.src = image.objectUrl;
   previewImage.alt = `${state} 状态预览`;
-  elements.buttonLiveControl.append(previewImage);
+  previewImage.style.position = 'relative';
+  previewImage.style.zIndex = String(baseLayerOrder);
+  elements.buttonLiveControl.append(previewImage, elements.buttonLiveChildren);
+  renderButtonLiveChildren(highlightedChildId);
+}
+
+function renderButtonLiveChildren(highlightedChildId) {
+  if (!elements.buttonLiveChildren) return;
+  const isDisabled = elements.buttonPreviewDisabled.checked;
+  const fragment = document.createDocumentFragment();
+  // z-index 必须取自完整层栈。不能先筛掉主节点再重新编号，否则主节点移动后会与子控件错层。
+  buttonChildLayerManager.list().forEach((layer, index) => {
+      if (layer.locked || layer.type !== '贴图' || !layer.image?.objectUrl) return;
+      if (layer.disabledOnly && !isDisabled) return;
+      const image = document.createElement('img');
+      image.className = `button-live-child-image${highlightedChildId && highlightedChildId !== layer.id ? ' is-dimmed' : ''}${highlightedChildId === layer.id ? ' is-highlighted' : ''}`;
+      image.src = layer.image.objectUrl;
+      image.alt = '';
+      image.dataset.buttonChildImageId = layer.id;
+      image.style.zIndex = String(index + 1);
+      image.style.left = `${layer.x ?? 0}px`;
+      image.style.top = `${layer.y ?? 0}px`;
+      image.style.transformOrigin = 'top left';
+      image.style.transform = `scale(${layer.scaleX ?? 1}, ${layer.scaleY ?? 1})`;
+      fragment.append(image);
+    });
+  elements.buttonLiveChildren.replaceChildren(fragment);
+}
+
+function isButtonPreviewInteractionEnabled() {
+  // 普通按钮编辑页照常预览状态；子控件管理/编辑页只有主节点被明确选中才允许互动。
+  const editingChildren = !elements.buttonChildManager.hidden || !elements.buttonChildImageEditor.hidden;
+  return !editingChildren || buttonPreviewMainNodeInteractive;
 }
 
 function getButtonStateLabel(state) {
@@ -471,6 +833,8 @@ function clearButtonResourcePickerPreviews() {
 
 function openButtonResourcePicker(state) {
   if (!activeButtonDraft || !state) return;
+  activeButtonChildImageId = null;
+  document.querySelector('#buttonResourcePickerTitle').textContent = '选择按钮状态贴图';
   activeButtonPickerState = state;
   activeButtonPickerTab = boundResources ? 'native' : 'custom';
   elements.buttonResourcePickerState.textContent = `为“${getButtonStateLabel(state)}”选择资源区贴图`;
@@ -502,7 +866,7 @@ function createButtonPickerItem(source) {
 }
 
 function renderButtonResourcePicker() {
-  if (!elements.buttonResourcePickerDialog.open && !activeButtonPickerState) return;
+  if (!elements.buttonResourcePickerDialog.open && !activeButtonPickerState && !activeButtonChildImageId) return;
   const renderVersion = ++buttonPickerRenderVersion;
   clearButtonResourcePickerPreviews();
   const query = elements.buttonResourcePickerSearch.value.trim();
@@ -573,7 +937,16 @@ function renderButtonResourcePicker() {
 }
 
 function selectButtonResource(source) {
-  if (!activeButtonDraft || !activeButtonPickerState || !source) return;
+  if (!activeButtonDraft || !source) return;
+  if (activeButtonChildImageId) {
+    const child = buttonChildLayerManager.setImage(activeButtonChildImageId, source);
+    if (!child) return;
+    if (child.image?.ownsObjectUrl) buttonPickerObjectUrls.delete(child.image.objectUrl);
+    elements.buttonResourcePickerDialog.close();
+    renderButtonChildImageEditor();
+    return;
+  }
+  if (!activeButtonPickerState) return;
   const image = buttonComponentLibrary.setDraftImage(activeButtonDraft, activeButtonPickerState, source);
   if (!image) return;
   if (image.ownsObjectUrl) buttonPickerObjectUrls.delete(image.objectUrl);
@@ -650,16 +1023,21 @@ function requestDeleteButtonComponent(componentId) {
   const component = buttonComponentLibrary.get(componentId);
   if (!component) return;
   pendingButtonDeleteId = component.id;
+  pendingFontDeleteId = null;
+  elements.buttonDeleteTitle.textContent = '删除按钮控件？';
   elements.buttonDeleteMessage.textContent = `确定删除“${component.name}”吗？删除后将无法继续编辑此按钮控件。`;
   if (!elements.buttonDeleteDialog.open) elements.buttonDeleteDialog.showModal();
 }
 
 function confirmDeleteButtonComponent() {
-  if (!pendingButtonDeleteId) return;
-  buttonComponentLibrary.remove(pendingButtonDeleteId);
+  if (!pendingButtonDeleteId && !pendingFontDeleteId) return;
+  if (pendingButtonDeleteId) buttonComponentLibrary.remove(pendingButtonDeleteId);
+  if (pendingFontDeleteId) fontComponentLibrary.remove(pendingFontDeleteId);
   pendingButtonDeleteId = null;
+  pendingFontDeleteId = null;
   elements.buttonDeleteDialog.close();
   if (activeResourceFolder === 'button') renderButtonFolder();
+  if (activeResourceFolder === 'text') renderTextFolder();
   renderSceneNodes();
   selectNode(activeNodeId);
 }
@@ -669,7 +1047,245 @@ function renderTextFolder() {
   setResourceBindingVisibility(false);
   renderAssetTitle('text');
   elements.assetList.classList.remove('icon-view');
-  elements.assetList.innerHTML = '<button class="import-custom-image" type="button" data-component-placeholder="文字">＋ 新增文字</button>';
+  elements.assetList.innerHTML = '<button class="import-custom-image" type="button" data-component-placeholder="文字">＋ 新增字体控件</button>';
+
+  const components = fontComponentLibrary.list();
+  if (!components.length) {
+    const empty = document.createElement('div');
+    empty.className = 'button-resource-empty';
+    empty.textContent = '创建的字体控件会显示在这里';
+    elements.assetList.append(empty);
+    return;
+  }
+  components.forEach((component) => elements.assetList.append(createFontResourceItem(component)));
+}
+
+function createFontResourceItem(component) {
+  const item = document.createElement('div');
+  item.className = 'button-resource-item font-resource-item';
+  item.dataset.fontComponentId = component.id;
+  item.tabIndex = 0;
+  item.setAttribute('aria-label', `${component.name}，字体控件资源`);
+
+  const preview = document.createElement('span');
+  preview.className = 'font-resource-preview';
+  preview.textContent = 'T';
+  preview.style.fontFamily = component.style.family;
+  preview.style.fontWeight = component.style.weight;
+  preview.style.fontStyle = component.style.italic ? 'italic' : 'normal';
+  preview.style.color = component.style.color;
+
+  const description = document.createElement('span');
+  description.className = 'button-resource-description';
+  const title = document.createElement('b');
+  title.textContent = component.name;
+  const subtitle = document.createElement('small');
+  subtitle.textContent = `${component.style.family} · ${component.style.size}px`;
+  description.append(title, subtitle);
+  const actions = document.createElement('span');
+  actions.className = 'button-resource-actions';
+  const edit = document.createElement('button');
+  edit.type = 'button';
+  edit.dataset.editFontComponent = component.id;
+  edit.textContent = '编辑';
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.className = 'is-delete';
+  remove.dataset.deleteFontComponent = component.id;
+  remove.textContent = '删除';
+  actions.append(edit, remove);
+  const main = document.createElement('div');
+  main.className = 'button-resource-main';
+  main.append(preview, description, actions);
+  item.append(main);
+  return item;
+}
+
+function isImageFile(file) {
+  if (!file) return false;
+  if (file.type?.startsWith('image/')) return true;
+  return /\.(?:apng|avif|bmp|gif|jpe?g|png|svg|webp)$/i.test(file.name ?? '');
+}
+
+function hasExternalFiles(dataTransfer) {
+  return Boolean(dataTransfer?.types && [...dataTransfer.types].includes('Files'));
+}
+
+function importCustomImageFiles(files) {
+  const imageFiles = [...files].filter(isImageFile);
+  if (!imageFiles.length) return false;
+  customAssetLibrary.importFiles(imageFiles);
+  if (elements.buttonResourcePickerDialog.open && activeButtonPickerTab === 'custom') renderButtonResourcePicker();
+  if (activeResourceFolder === 'custom') renderCustomImageFolder();
+  else if (activeResourceFolder === 'images') renderImageFolder();
+  else if (activeResourceFolder === 'root') renderResourceRoot();
+  return true;
+}
+
+function currentFontComponentDefinition() {
+  return {
+    name: elements.textComponentName.value,
+    text: elements.textComponentContent.value,
+    style: {
+      family: elements.textFontFamily.value,
+      fontResourceId: elements.textFontFamily.selectedOptions[0]?.dataset.fontResourceId ?? null,
+      size: elements.textFontSize.value,
+      weight: elements.textFontWeight.value,
+      italic: elements.textFontItalic.checked,
+      align: elements.textAlign.value,
+      color: elements.textColor.value,
+      strokeEnabled: elements.textStrokeEnabled.checked,
+      strokeColor: elements.textStrokeColor.value,
+      strokeWidth: elements.textStrokeWidth.value,
+      shadowEnabled: elements.textShadowEnabled.checked,
+      shadowColor: elements.textShadowColor.value,
+      shadowX: elements.textShadowX.value,
+      shadowY: elements.textShadowY.value,
+      shadowBlur: elements.textShadowBlur.value,
+    },
+  };
+}
+
+function replaceFontFamilyOptions(families) {
+  const selected = elements.textFontFamily.value;
+  elements.textFontFamily.replaceChildren();
+  families.forEach((entry) => {
+    const family = typeof entry === 'string' ? entry : entry.family;
+    const option = document.createElement('option');
+    option.value = family;
+    option.textContent = typeof entry === 'string' ? family : entry.label;
+    elements.textFontFamily.append(option);
+  });
+  customFontLibrary.list().forEach((font) => {
+    const option = document.createElement('option');
+    option.value = font.family;
+    option.textContent = `自定义 · ${font.name}`;
+    option.dataset.fontResourceId = font.id;
+    elements.textFontFamily.append(option);
+  });
+  elements.textFontFamily.value = [...elements.textFontFamily.options].some((option) => option.value === selected) ? selected : elements.textFontFamily.options[0]?.value ?? '';
+  textComponentPreview.render();
+}
+
+function appendCustomFontOption(font) {
+  const option = document.createElement('option');
+  option.value = font.family;
+  option.textContent = `自定义 · ${font.name}`;
+  option.dataset.fontResourceId = font.id;
+  option.selected = true;
+  elements.textFontFamily.append(option);
+  textComponentPreview.render();
+}
+
+async function loadCustomFontFile(file) {
+  elements.loadCustomFont.disabled = true;
+  elements.loadCustomFont.textContent = '加载中…';
+  try {
+    const font = await customFontLibrary.addFile(file);
+    if (!font) return;
+    appendCustomFontOption(font);
+    elements.loadCustomFont.textContent = `已加载 ${customFontLibrary.list().length}`;
+    elements.loadCustomFont.title = `${font.name} 已加入字体下拉框`;
+  } catch {
+    elements.loadCustomFont.textContent = '字体加载失败';
+    elements.loadCustomFont.title = '请确认字体文件格式正确且浏览器允许加载';
+  } finally {
+    elements.loadCustomFont.disabled = false;
+  }
+}
+
+async function loadSystemFontFamilies() {
+  elements.readSystemFonts.disabled = true;
+  elements.readSystemFonts.textContent = '读取中…';
+  const { families, source } = await readSystemFontFamilies();
+  replaceFontFamilyOptions(families);
+  elements.readSystemFonts.textContent = source === 'system' ? `系统字体 ${families.length}` : '常见字体列表';
+  elements.readSystemFonts.title = source === 'system' ? '已读取浏览器允许访问的系统字体' : '浏览器未授予系统字体访问权限，正在显示常见字体';
+  elements.readSystemFonts.disabled = false;
+  systemFontReadAttempted = true;
+}
+
+function setTextEditorValues(component) {
+  const { style } = component;
+  const hasFamily = [...elements.textFontFamily.options].some((option) => option.value === style.family);
+  if (!hasFamily) {
+    const option = document.createElement('option');
+    option.value = style.family;
+    option.textContent = style.family;
+    option.dataset.fontResourceId = style.fontResourceId ?? '';
+    elements.textFontFamily.append(option);
+  }
+  elements.textComponentName.value = component.name;
+  elements.textComponentContent.value = component.text;
+  elements.textFontFamily.value = style.family;
+  elements.textFontSize.value = style.size;
+  elements.textFontWeight.value = style.weight;
+  elements.textFontItalic.checked = style.italic;
+  elements.textAlign.value = style.align;
+  elements.textColor.value = style.color;
+  elements.textStrokeEnabled.checked = style.strokeEnabled;
+  elements.textStrokeColor.value = style.strokeColor;
+  elements.textStrokeWidth.value = style.strokeWidth;
+  elements.textShadowEnabled.checked = style.shadowEnabled;
+  elements.textShadowColor.value = style.shadowColor;
+  elements.textShadowX.value = style.shadowX;
+  elements.textShadowY.value = style.shadowY;
+  elements.textShadowBlur.value = style.shadowBlur;
+}
+
+function resetTextEditorValues() {
+  elements.textComponentName.value = `文字控件 ${fontComponentLibrary.list().length + 1}`;
+  elements.textComponentContent.value = '示例文字';
+  elements.textFontFamily.value = 'Microsoft YaHei';
+  elements.textFontSize.value = 36;
+  elements.textFontWeight.value = '700';
+  elements.textFontItalic.checked = false;
+  elements.textAlign.value = 'center';
+  elements.textColor.value = '#ffffff';
+  elements.textStrokeEnabled.checked = false;
+  elements.textStrokeColor.value = '#111827';
+  elements.textStrokeWidth.value = 2;
+  elements.textShadowEnabled.checked = false;
+  elements.textShadowColor.value = '#000000';
+  elements.textShadowX.value = 2;
+  elements.textShadowY.value = 2;
+  elements.textShadowBlur.value = 0;
+}
+
+// 新建与编辑共用同一文字制作器；只在确认保存后写回左侧资源模板。
+function openTextEditorDialog(componentId = null) {
+  const component = componentId ? fontComponentLibrary.get(componentId) : null;
+  if (componentId && !component) return;
+  editingFontComponentId = component?.id ?? null;
+  if (component) setTextEditorValues(component);
+  else resetTextEditorValues();
+  elements.textEditorTitle.textContent = component ? '编辑字体控件' : '新建字体控件';
+  elements.createFontComponent.textContent = component ? '保存修改' : '创建字体控件';
+  elements.createFontComponent.disabled = false;
+  textComponentPreview.render();
+  if (!elements.textEditorDialog.open) elements.textEditorDialog.showModal();
+}
+
+function createFontComponentFromEditor() {
+  const definition = currentFontComponentDefinition();
+  const component = editingFontComponentId
+    ? fontComponentLibrary.update(editingFontComponentId, definition)
+    : fontComponentLibrary.add(definition);
+  if (!component) return null;
+  editingFontComponentId = null;
+  elements.textEditorDialog.close();
+  if (activeResourceFolder === 'text') renderTextFolder();
+  return component;
+}
+
+function requestDeleteFontComponent(componentId) {
+  const component = fontComponentLibrary.get(componentId);
+  if (!component) return;
+  pendingButtonDeleteId = null;
+  pendingFontDeleteId = component.id;
+  elements.buttonDeleteTitle.textContent = '删除字体控件？';
+  elements.buttonDeleteMessage.textContent = `确定删除“${component.name}”吗？删除后将无法继续编辑此字体控件。画布中已拖入的文字节点会保留自己的独立配置。`;
+  if (!elements.buttonDeleteDialog.open) elements.buttonDeleteDialog.showModal();
 }
 
 function renderImageFolder() {
@@ -701,17 +1317,19 @@ function renderResourceRoot() {
       <span class="asset-thumb component-button">▣</span><span><b>按钮</b><small>${buttonComponentLibrary.list().length} 个控件</small></span>
     </button>
     <button class="asset-item resource-component" data-open-text-folder type="button" aria-label="文字组件">
-      <span class="asset-thumb component-font">T</span><span><b>文字</b><small>组件</small></span>
+      <span class="asset-thumb component-font">T</span><span><b>文字</b><small>${fontComponentLibrary.list().length} 个控件</small></span>
     </button>
   `;
 }
 
 function renderSceneNodes() {
   elements.sceneCards.innerHTML = sceneState.nodes.map((node) => `
-    <button class="scene-card ${node.type === '图片' ? 'scene-image-node' : ''} ${node.type === '按钮' ? 'scene-button-node' : ''}" type="button" aria-label="${node.name}" data-node-id="${node.id}" style="z-index:${node.drawOrder};left:${node.x / 8}%;top:${node.y / 6}%;width:${node.width / 8}%;height:${node.height / 6}%;">
+    <button class="scene-card ${node.type === '图片' ? 'scene-image-node' : ''} ${node.type === '按钮' ? 'scene-button-node' : ''} ${node.type === '文字' ? 'scene-font-node' : ''}" type="button" aria-label="${node.name}" data-node-id="${node.id}" style="z-index:${sceneState.getLayerIndex(node.id) + 1};left:${node.x / 8}%;top:${node.y / 6}%;width:${node.width / 8}%;height:${node.height / 6}%;">
       ${renderNodeArtwork(node)}
     </button>
   `).join('');
+  // 按钮本体在主画布中会随画布比例缩放，子贴图也必须基于同一按钮坐标系换算。
+  syncSceneButtonChildGeometry();
   renderLayerList();
 }
 
@@ -719,7 +1337,7 @@ function renderSceneNodes() {
 /*
 function renderLayerList() {
   elements.layerList.innerHTML = [...sceneState.nodes].sort((a, b) => b.drawOrder - a.drawOrder).map((node) => `
-    <button class="layer-row" type="button" data-node-id="${node.id}"><span>${node.type === '图片' ? '▧' : '▣'}</span>${node.name}<small>${node.type}</small></button>
+    <button class="layer-row" type="button" data-node-id="${node.id}"><span>${node.type === '图片' ? '▧' : (node.type === '文字' ? 'T' : '▣')}</span>${node.name}<small>${node.type}</small></button>
   `).join('');
 }
 
@@ -727,7 +1345,7 @@ function renderLayerList() {
 
 // [DIY新增-PS风格图层树] 仅调整图层面板的视觉层级；文件夹目前是静态分组，不新增分组编辑功能。
 function renderLayerList() {
-  const nodes = [...sceneState.nodes].sort((a, b) => b.drawOrder - a.drawOrder);
+  const nodes = [...sceneState.nodes].reverse();
   const tree = document.createElement('div');
   tree.className = 'layer-tree';
 
@@ -773,7 +1391,7 @@ function renderLayerList() {
       image.alt = '';
       thumbnail.append(image);
     } else {
-      thumbnail.textContent = node.type === '图片' ? '▧' : '▣';
+      thumbnail.textContent = node.type === '图片' ? '▧' : (node.type === '文字' ? 'T' : '▣');
     }
     const name = document.createElement('span');
     name.className = 'layer-row-name';
@@ -810,18 +1428,120 @@ function renderCanvasPreferences() {
 
 function getButtonNodeImage(node, interaction = 'default') {
   if (node?.type !== '按钮') return null;
-  const component = buttonComponentLibrary.get(node.componentId);
+  const component = node.buttonComponent ?? buttonComponentLibrary.get(node.componentId);
   if (!component) return null;
   const state = node.disabled ? 'disabled' : interaction;
   return component.images[state] ?? component.images.default ?? null;
 }
 
+function getButtonNodeComponent(node) {
+  if (node?.type !== '按钮') return null;
+  return node.buttonComponent ?? buttonComponentLibrary.get(node.componentId);
+}
+
+// 按钮节点在画布上按控件内部图层合成：主贴图与所有可见子贴图都保留。
+function renderButtonNodeArtwork(node) {
+  const component = getButtonNodeComponent(node);
+  const mainImage = getButtonNodeImage(node);
+  if (!component || !mainImage) return '<span class="ddimage-unavailable">按钮控件<small>默认状态贴图不可用</small></span>';
+
+  // baseWidth/baseHeight 是按钮控件首次拖入时的原始尺寸。旧节点没有此数据时，
+  // 节点当前尺寸正好就是当时默认贴图尺寸，可作为兼容回退。
+  const baseWidth = Math.max(1, Number(component.baseWidth) || Number(node.width) || 1);
+  const baseHeight = Math.max(1, Number(component.baseHeight) || Number(node.height) || 1);
+
+  const children = (component.children ?? [])
+    .filter((child) => child?.type === '贴图' && child.image?.objectUrl)
+    .filter((child) => !child.disabledOnly || node.disabled);
+  const requestedBaseIndex = Number(component.baseLayerIndex);
+  const baseIndex = Number.isInteger(requestedBaseIndex)
+    ? Math.max(0, Math.min(children.length, requestedBaseIndex))
+    : 0;
+  const layers = [...children];
+  layers.splice(baseIndex, 0, { id: 'button-base', image: mainImage, base: true });
+
+  const artwork = layers.map((layer, index) => {
+    if (layer.base) {
+      return `<img class="scene-button-layer scene-button-image" style="z-index:${index + 1}" src="${escapeHtml(layer.image.objectUrl)}" alt="${escapeHtml(node.name)}" />`;
+    }
+    const x = Number.isFinite(Number(layer.x)) ? Math.round(Number(layer.x)) : 0;
+    const y = Number.isFinite(Number(layer.y)) ? Math.round(Number(layer.y)) : 0;
+    const scaleX = Math.max(.01, Number.isFinite(Number(layer.scaleX)) ? Number(layer.scaleX) : 1);
+    const scaleY = Math.max(.01, Number.isFinite(Number(layer.scaleY)) ? Number(layer.scaleY) : 1);
+    return `<img class="scene-button-layer scene-button-child-image" data-button-child-scale-x="${scaleX}" data-button-child-scale-y="${scaleY}" style="z-index:${index + 1};left:${(x / baseWidth) * 100}%;top:${(y / baseHeight) * 100}%" src="${escapeHtml(layer.image.objectUrl)}" alt="" />`;
+  }).join('');
+
+  return `<span class="scene-button-composite">${artwork}</span>`;
+}
+
+// 场景画布的 CSS 尺寸和图片原始像素并不相同。图片完成加载后，把子贴图的原始尺寸
+// 换算为相对按钮本体的百分比，保证拖入画布后的合成效果与按钮编辑器一致。
+function syncSceneButtonChildGeometry() {
+  elements.sceneCards.querySelectorAll('.scene-button-node').forEach((card) => {
+    const node = getNode(card.dataset.nodeId);
+    const component = getButtonNodeComponent(node);
+    if (!node || !component) return;
+    const baseWidth = Math.max(1, Number(component.baseWidth) || Number(node.width) || 1);
+    const baseHeight = Math.max(1, Number(component.baseHeight) || Number(node.height) || 1);
+    card.querySelectorAll('.scene-button-child-image').forEach((image) => {
+      const applySize = () => {
+        if (!image.naturalWidth || !image.naturalHeight) return;
+        const scaleX = Math.max(.01, Number(image.dataset.buttonChildScaleX) || 1);
+        const scaleY = Math.max(.01, Number(image.dataset.buttonChildScaleY) || 1);
+        image.style.width = `${(image.naturalWidth * scaleX / baseWidth) * 100}%`;
+        image.style.height = `${(image.naturalHeight * scaleY / baseHeight) * 100}%`;
+      };
+      if (image.complete) applySize();
+      else image.addEventListener('load', applySize, { once: true });
+    });
+  });
+}
+
+function getFontNodeComponent(node) {
+  if (node?.type !== '文字') return null;
+  return node.fontComponent ?? fontComponentLibrary.get(node.fontComponentId);
+}
+
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>'"]/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' })[character]);
+}
+
+function createFontOutlineShadows(color, width) {
+  const radius = Math.max(0, Number(width) || 0);
+  if (radius <= 0) return [];
+
+  const steps = Math.max(16, Math.ceil(radius * 12));
+  return Array.from({ length: steps }, (_, index) => {
+    const angle = (Math.PI * 2 * index) / steps;
+    const x = (Math.cos(angle) * radius).toFixed(2);
+    const y = (Math.sin(angle) * radius).toFixed(2);
+    return `${x}px ${y}px 0 ${color}`;
+  });
+}
+
+function getFontTextEffects(style) {
+  const effects = style.strokeEnabled
+    ? createFontOutlineShadows(style.strokeColor, style.strokeWidth)
+    : [];
+  if (style.shadowEnabled) {
+    effects.push(`${style.shadowX}px ${style.shadowY}px ${style.shadowBlur}px ${style.shadowColor}`);
+  }
+  return effects.join(', ') || 'none';
+}
+
+function renderFontNodeArtwork(node) {
+  const component = getFontNodeComponent(node);
+  if (!component) return '<span class="ddimage-unavailable">字体控件<small>资源不可用</small></span>';
+  const { style } = component;
+  const family = String(style.family).replace(/["\\]/g, '\\$&');
+  return `<span class="scene-font-text" style="font-family:'${family}';font-size:${style.size}px;font-weight:${style.weight};font-style:${style.italic ? 'italic' : 'normal'};text-align:${style.align};color:${style.color};-webkit-text-stroke:0 transparent;text-shadow:${getFontTextEffects(style)};">${escapeHtml(component.text)}</span>`;
+}
+
 function renderNodeArtwork(node) {
   if (node.type === '按钮') {
-    const image = getButtonNodeImage(node);
-    if (image) return `<img class="scene-image scene-button-image" src="${image.objectUrl}" alt="${node.name}" />`;
-    return '<span class="ddimage-unavailable">按钮控件<small>默认状态贴图不可用</small></span>';
+    return renderButtonNodeArtwork(node);
   }
+  if (node.type === '文字') return renderFontNodeArtwork(node);
   if (node.type === '图片' && node.previewUrl) {
     return `<img class="scene-image" src="${node.previewUrl}" alt="${node.name}" />`;
   }
@@ -838,7 +1558,7 @@ async function refreshSceneDDImages() {
   if (!boundResources) return;
 
   await Promise.all(sceneState.nodes.map(async (node) => {
-    if (node.type === '图片') return;
+    if (node.type !== '图片') return;
     const catalogEntry = findDDImage(node.ddImage);
     const preview = catalogEntry ? await loadPreviewForDDImage(catalogEntry, boundResources) : null;
     if (node.framePreviewUrl) URL.revokeObjectURL(node.framePreviewUrl);
@@ -874,7 +1594,7 @@ async function renderDDImagePreview(node) {
   }
 
   if (node.type === '按钮') {
-    const component = buttonComponentLibrary.get(node.componentId);
+    const component = node.buttonComponent ?? buttonComponentLibrary.get(node.componentId);
     const image = getButtonNodeImage(node);
     elements.ddImageName.textContent = component?.name ?? '未找到按钮控件';
     elements.ddImageInfo.textContent = image ? (node.disabled ? '按钮控件 · 禁用状态' : '按钮控件 · 默认状态') : '按钮控件资源不可用';
@@ -886,6 +1606,26 @@ async function renderDDImagePreview(node) {
     previewImage.src = image.objectUrl;
     previewImage.alt = component?.name ?? '按钮控件';
     elements.ddImagePreview.replaceChildren(previewImage);
+    return;
+  }
+
+  if (node.type === '文字') {
+    const component = getFontNodeComponent(node);
+    elements.ddImageName.textContent = component?.name ?? '未找到字体控件';
+    elements.ddImageInfo.textContent = component ? `${component.style.family} · ${component.style.size}px · 独立节点配置` : '字体控件资源不可用';
+    const preview = document.createElement('span');
+    preview.className = 'scene-font-text inspector-font-preview';
+    if (component) {
+      preview.textContent = component.text;
+      preview.style.fontFamily = component.style.family;
+      preview.style.fontSize = `${component.style.size}px`;
+      preview.style.fontWeight = component.style.weight;
+      preview.style.fontStyle = component.style.italic ? 'italic' : 'normal';
+      preview.style.color = component.style.color;
+      preview.style.webkitTextStroke = '0 transparent';
+      preview.style.textShadow = getFontTextEffects(component.style);
+    }
+    elements.ddImagePreview.replaceChildren(preview);
     return;
   }
 
@@ -935,7 +1675,7 @@ function syncButtonNodeProperties(node) {
     elements.buttonNodeDisabled.checked = false;
     return;
   }
-  const component = buttonComponentLibrary.get(node.componentId);
+  const component = node.buttonComponent ?? buttonComponentLibrary.get(node.componentId);
   elements.buttonComponentReference.value = component?.name ?? '未找到按钮控件';
   elements.buttonNodeDisabled.checked = Boolean(node.disabled);
 }
@@ -952,7 +1692,6 @@ function selectNode(nodeId) {
     elements.positionY.value = '';
     elements.nodeWidth.value = '';
     elements.nodeHeight.value = '';
-    elements.drawOrder.value = '';
     elements.actionValue.value = '';
     syncButtonNodeProperties(null);
     elements.statusCoordinate.textContent = '—';
@@ -971,7 +1710,6 @@ function selectNode(nodeId) {
   elements.positionY.value = node.y;
   elements.nodeWidth.value = node.width;
   elements.nodeHeight.value = node.height;
-  elements.drawOrder.value = node.drawOrder;
   elements.actionValue.value = node.action;
   syncButtonNodeProperties(node);
   elements.statusCoordinate.textContent = `${node.x}, ${node.y}`;
@@ -1165,6 +1903,43 @@ async function addDroppedButton(componentId, event) {
   const node = sceneState.addButtonNode({
     name: component.name,
     componentId: component.id,
+    // 节点保存一份带原始基准尺寸的快照，之后即使在画布中缩放也能同步缩放子控件。
+    componentSnapshot: { ...component, baseWidth: dimensions.width, baseHeight: dimensions.height },
+    x: position.x,
+    y: position.y,
+    width: dimensions.width,
+    height: dimensions.height,
+  });
+  renderSceneNodes();
+  selectNode(node.id);
+}
+
+function measureFontComponent(component) {
+  const canvas = document.createElement('canvas');
+  const context = canvas.getContext('2d');
+  const { style } = component;
+  context.font = `${style.italic ? 'italic ' : ''}${style.weight} ${style.size}px "${style.family}"`;
+  const metrics = context.measureText(component.text);
+  const textHeight = Math.max(style.size, (metrics.actualBoundingBoxAscent || style.size) + (metrics.actualBoundingBoxDescent || 0));
+  const strokePadding = style.strokeEnabled ? style.strokeWidth * 2 : 0;
+  const shadowPadding = style.shadowEnabled ? Math.max(Math.abs(style.shadowX), Math.abs(style.shadowY)) + style.shadowBlur : 0;
+  return {
+    width: Math.max(20, Math.ceil(metrics.width + strokePadding + shadowPadding + 8)),
+    height: Math.max(20, Math.ceil(textHeight + strokePadding + shadowPadding + 8)),
+  };
+}
+
+// 字体控件拖入后创建独立文字节点，节点保存当时的控件样式快照。
+function addDroppedFont(componentId, event) {
+  const component = fontComponentLibrary.get(componentId);
+  if (!component) return;
+  const dimensions = measureFontComponent(component);
+  const point = pointerToScene(event);
+  const position = snapNodePosition({ x: point.x, y: point.y, width: dimensions.width, height: dimensions.height });
+  const node = sceneState.addFontNode({
+    name: component.name,
+    componentId: component.id,
+    componentSnapshot: component,
     x: position.x,
     y: position.y,
     width: dimensions.width,
@@ -1238,12 +2013,10 @@ function pasteCanvasNode() {
   return true;
 }
 
-function changeSelectedDrawOrder(delta) {
-  const node = sceneState.changeDrawOrder(activeNodeId, delta);
+function changeSelectedLayerOrder(delta) {
+  const node = sceneState.moveLayer(activeNodeId, delta);
   if (!node) return false;
-  const nodeElement = elements.sceneCards.querySelector(`[data-node-id="${node.id}"]`);
-  if (nodeElement) nodeElement.style.zIndex = node.drawOrder;
-  renderLayerList();
+  renderSceneNodes();
   selectNode(node.id);
   return true;
 }
@@ -1312,7 +2085,7 @@ function clearResourceDrag() {
   resourceDrag?.preview?.remove();
   document.body.classList.remove('is-resource-dragging');
   elements.sceneFrame.classList.remove('is-drop-target');
-  elements.assetList.querySelectorAll('[data-resource-id], [data-button-component-id]').forEach((item) => item.classList.remove('selected', 'is-dragging'));
+  elements.assetList.querySelectorAll('[data-resource-id], [data-button-component-id], [data-font-component-id]').forEach((item) => item.classList.remove('selected', 'is-dragging'));
   resourceDrag = null;
 }
 
@@ -1374,17 +2147,58 @@ function attachEvents() {
     }
     // [DIY新增-按钮控件制作器] 打开控件制作器或关闭弹窗。
     if (event.target.closest('[data-component-placeholder="按钮"]')) openButtonEditorDialog();
+    if (event.target.closest('[data-component-placeholder="文字"]')) openTextEditorDialog();
     if (event.target.closest('[data-close-button-editor]')) {
       if (elements.buttonResourcePickerDialog.open) elements.buttonResourcePickerDialog.close();
       elements.buttonEditorDialog.close();
     }
+    if (event.target.closest('[data-open-button-child-manager]')) openButtonChildManager();
+    if (event.target.closest('[data-close-button-child-manager]')) closeButtonChildManager();
+    if (event.target.closest('[data-close-button-child-image-editor]')) closeButtonChildImageEditor();
+    const buttonChildType = event.target.closest('[data-add-button-child]');
+    if (buttonChildType) {
+      const child = buttonChildLayerManager.add(buttonChildType.dataset.addButtonChild);
+      renderButtonChildLayerManager();
+      if (child?.type === '贴图') openButtonChildImageEditor(child.id, { pickImage: true });
+    }
+    const buttonChildLayer = event.target.closest('[data-button-child-layer-id]');
+    if (buttonChildLayer) {
+      const child = buttonChildLayerManager.select(buttonChildLayer.dataset.buttonChildLayerId);
+      activeButtonChildImageId = child?.type === '贴图' ? child.id : null;
+      buttonPreviewMainNodeInteractive = child?.id === 'button-base';
+      if (!buttonPreviewMainNodeInteractive) buttonPreviewInteraction = 'default';
+      setButtonChildHighlightVisible(Boolean(activeButtonChildImageId));
+      renderButtonChildLayerManager();
+      renderButtonLivePreview();
+    }
+    const editButtonChild = event.target.closest('[data-edit-button-child]');
+    if (editButtonChild) {
+      const child = buttonChildLayerManager.select(editButtonChild.dataset.editButtonChild);
+      buttonPreviewMainNodeInteractive = child?.id === 'button-base';
+      if (child.type === '贴图') openButtonChildImageEditor(child.id);
+      else renderButtonChildLayerManager();
+    }
+    const deleteButtonChild = event.target.closest('[data-delete-button-child]');
+    if (deleteButtonChild) {
+      buttonChildLayerManager.select(deleteButtonChild.dataset.deleteButtonChild);
+      deleteSelectedButtonChild();
+    }
+    if (event.target.closest('#pickButtonChildImage')) openButtonChildImagePicker();
+    if (event.target.closest('#clearButtonChildImage')) {
+      if (buttonChildLayerManager.clearImage(activeButtonChildImageId)) renderButtonChildImageEditor();
+    }
     if (event.target.closest('[data-close-button-resource-picker]')) elements.buttonResourcePickerDialog.close();
+    if (event.target.closest('[data-close-text-editor]')) elements.textEditorDialog.close();
     const clearButtonImage = event.target.closest('[data-clear-button-image]');
     if (clearButtonImage) clearButtonDraftImage(clearButtonImage.dataset.clearButtonImage);
     const editButtonComponent = event.target.closest('[data-edit-button-component]');
     if (editButtonComponent) openButtonEditorDialog(editButtonComponent.dataset.editButtonComponent);
     const deleteButtonComponent = event.target.closest('[data-delete-button-component]');
     if (deleteButtonComponent) requestDeleteButtonComponent(deleteButtonComponent.dataset.deleteButtonComponent);
+    const editFontComponent = event.target.closest('[data-edit-font-component]');
+    if (editFontComponent) openTextEditorDialog(editFontComponent.dataset.editFontComponent);
+    const deleteFontComponent = event.target.closest('[data-delete-font-component]');
+    if (deleteFontComponent) requestDeleteFontComponent(deleteFontComponent.dataset.deleteFontComponent);
     if (event.target.closest('[data-cancel-button-delete]')) elements.buttonDeleteDialog.close();
     if (event.target.closest('[data-confirm-button-delete]')) confirmDeleteButtonComponent();
     // 按钮状态贴图只从制作器资源选择器读取，不调用系统文件选择框。
@@ -1413,6 +2227,38 @@ function attachEvents() {
   */
 
   elements.buttonResourcePickerSearch.addEventListener('input', renderButtonResourcePicker);
+  elements.createFontComponent.addEventListener('click', createFontComponentFromEditor);
+  elements.readSystemFonts.addEventListener('click', () => {
+    if (!systemFontReadAttempted) void loadSystemFontFamilies();
+  });
+  elements.loadCustomFont.addEventListener('click', () => {
+    elements.customFontInput.value = '';
+    elements.customFontInput.click();
+  });
+  elements.customFontInput.addEventListener('change', () => {
+    const [file] = elements.customFontInput.files;
+    if (file) void loadCustomFontFile(file);
+  });
+  [
+    elements.textComponentContent,
+    elements.textFontFamily,
+    elements.textFontSize,
+    elements.textFontWeight,
+    elements.textFontItalic,
+    elements.textAlign,
+    elements.textColor,
+    elements.textStrokeEnabled,
+    elements.textStrokeColor,
+    elements.textStrokeWidth,
+    elements.textShadowEnabled,
+    elements.textShadowColor,
+    elements.textShadowX,
+    elements.textShadowY,
+    elements.textShadowBlur,
+  ].forEach((input) => {
+    input.addEventListener('input', () => textComponentPreview.render());
+    input.addEventListener('change', () => textComponentPreview.render());
+  });
   elements.assetSearch.addEventListener('input', () => {
     assetSearchQuery = elements.assetSearch.value.trim();
     if (assetSearchQuery) {
@@ -1429,6 +2275,7 @@ function attachEvents() {
 
   elements.buttonDeleteDialog.addEventListener('close', () => {
     pendingButtonDeleteId = null;
+    pendingFontDeleteId = null;
   });
 
   // [DIY新增-按钮控件创建] 创建后进入左侧按钮资源目录；不触发画布节点创建。
@@ -1438,24 +2285,81 @@ function attachEvents() {
     buttonPreviewInteraction = 'default';
     renderButtonLivePreview();
   });
+  elements.buttonChildDisabledOnly.addEventListener('change', () => {
+    if (buttonChildLayerManager.setDisabledOnly(activeButtonChildImageId, elements.buttonChildDisabledOnly.checked)) renderButtonChildImageEditor();
+  });
+  elements.buttonChildHighlight.addEventListener('change', renderButtonLivePreview);
+  [
+    [elements.buttonChildX, 'x'],
+    [elements.buttonChildY, 'y'],
+    [elements.buttonChildScaleX, 'scaleX'],
+    [elements.buttonChildScaleY, 'scaleY'],
+  ].forEach(([input, field]) => {
+    input.addEventListener('input', () => updateButtonChildGeometryFromInputs(field));
+    input.addEventListener('change', () => updateButtonChildGeometryFromInputs(field));
+  });
+  // 必须监听整个按钮预览。子贴图在主节点下面时，事件会先落在主节点上；
+  // 仍要能拖动图层列表中已选中的子贴图。
+  elements.buttonLiveControl.addEventListener('pointerdown', beginButtonChildCanvasDrag);
+  elements.buttonLiveControl.addEventListener('pointermove', moveButtonChildCanvasDrag);
+  elements.buttonLiveControl.addEventListener('pointerup', finishButtonChildCanvasDrag);
+  elements.buttonLiveControl.addEventListener('pointercancel', finishButtonChildCanvasDrag);
+  // 图层列表从上到下显示；可拖动子节点到任意图层前后，基础按钮节点固定在最底。
+  elements.buttonChildLayers.addEventListener('dragstart', (event) => {
+    const row = event.target.closest('.button-child-layer-row');
+    if (!row) return;
+    buttonChildLayerDragId = row.dataset.buttonChildLayerId;
+    row.classList.add('is-dragging');
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', buttonChildLayerDragId);
+  });
+  elements.buttonChildLayers.addEventListener('dragover', (event) => {
+    const row = event.target.closest('.button-child-layer-row');
+    if (!buttonChildLayerDragId || !row || row.dataset.buttonChildLayerId === buttonChildLayerDragId) return;
+    event.preventDefault();
+    elements.buttonChildLayers.querySelectorAll('.is-drop-before, .is-drop-after').forEach((entry) => entry.classList.remove('is-drop-before', 'is-drop-after'));
+    const beforeTarget = event.clientY < row.getBoundingClientRect().top + row.getBoundingClientRect().height / 2;
+    row.classList.add(beforeTarget ? 'is-drop-before' : 'is-drop-after');
+    event.dataTransfer.dropEffect = 'move';
+  });
+  elements.buttonChildLayers.addEventListener('dragleave', (event) => {
+    const row = event.target.closest('.button-child-layer-row');
+    if (row && !row.contains(event.relatedTarget)) row.classList.remove('is-drop-before', 'is-drop-after');
+  });
+  elements.buttonChildLayers.addEventListener('drop', (event) => {
+    const row = event.target.closest('.button-child-layer-row');
+    if (!buttonChildLayerDragId || !row) return;
+    event.preventDefault();
+    const beforeTarget = event.clientY < row.getBoundingClientRect().top + row.getBoundingClientRect().height / 2;
+    buttonChildLayerManager.moveToVisualPosition(buttonChildLayerDragId, row.dataset.buttonChildLayerId, beforeTarget);
+    buttonChildLayerDragId = null;
+    renderButtonChildLayerManager();
+    renderButtonLivePreview();
+  });
+  elements.buttonChildLayers.addEventListener('dragend', () => {
+    buttonChildLayerDragId = null;
+    elements.buttonChildLayers.querySelectorAll('.is-dragging, .is-drop-before, .is-drop-after').forEach((entry) => entry.classList.remove('is-dragging', 'is-drop-before', 'is-drop-after'));
+  });
   elements.buttonLiveControl.addEventListener('pointerenter', () => {
-    if (elements.buttonPreviewDisabled.checked) return;
+    if (elements.buttonPreviewDisabled.checked || !isButtonPreviewInteractionEnabled()) return;
     buttonPreviewInteraction = 'hover';
     renderButtonLivePreview();
   });
   elements.buttonLiveControl.addEventListener('pointerleave', () => {
-    if (elements.buttonPreviewDisabled.checked) return;
+    if (elements.buttonPreviewDisabled.checked || !isButtonPreviewInteractionEnabled()) return;
     buttonPreviewInteraction = 'default';
     renderButtonLivePreview();
   });
   elements.buttonLiveControl.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0 || elements.buttonPreviewDisabled.checked) return;
+    // 子贴图自己的 pointerdown 必须先用于拖拽，不能被按钮的按下态重新渲染打断。
+    if (event.target.closest('[data-button-child-image-id]')) return;
+    if (event.button !== 0 || elements.buttonPreviewDisabled.checked || !isButtonPreviewInteractionEnabled()) return;
     buttonPreviewInteraction = 'pressed';
     renderButtonLivePreview();
     event.preventDefault();
   });
   elements.buttonLiveControl.addEventListener('pointerup', () => {
-    if (elements.buttonPreviewDisabled.checked) return;
+    if (elements.buttonPreviewDisabled.checked || !isButtonPreviewInteractionEnabled()) return;
     buttonPreviewInteraction = 'hover';
     renderButtonLivePreview();
   });
@@ -1474,6 +2378,11 @@ function attachEvents() {
     if (activeButtonDraft) buttonComponentLibrary.discardDraft(activeButtonDraft);
     activeButtonDraft = null;
     editingButtonComponentId = null;
+    activeButtonChildImageId = null;
+    buttonChildLayerManager.reset(null);
+    closeButtonChildManager();
+    elements.buttonChildImageEditor.hidden = true;
+    elements.buttonChildHighlight.checked = false;
   });
 
   elements.buttonResourcePickerDialog.addEventListener('close', () => {
@@ -1489,12 +2398,13 @@ function attachEvents() {
 
   elements.assetList.addEventListener('pointerdown', (event) => {
     if (event.target.closest('[data-edit-button-component], [data-delete-button-component]')) return;
-    const resourceItem = event.target.closest('[data-resource-id], [data-button-component-id]');
+    const resourceItem = event.target.closest('[data-resource-id], [data-button-component-id], [data-font-component-id]');
     if (!resourceItem || event.button !== 0) return;
     resourceDrag = {
-      kind: resourceItem.dataset.buttonComponentId ? 'button' : 'image',
+      kind: resourceItem.dataset.buttonComponentId ? 'button' : (resourceItem.dataset.fontComponentId ? 'font' : 'image'),
       resourceId: resourceItem.dataset.resourceId ?? null,
       componentId: resourceItem.dataset.buttonComponentId ?? null,
+      fontComponentId: resourceItem.dataset.fontComponentId ?? null,
       pointerId: event.pointerId,
       source: resourceItem,
       startX: event.clientX,
@@ -1504,6 +2414,27 @@ function attachEvents() {
     };
     resourceItem.setPointerCapture(event.pointerId);
     event.preventDefault();
+  });
+  // 自定义贴图区接收资源管理器拖入的图片；仅在该目录中接管原生文件拖放。
+  elements.assetList.addEventListener('dragenter', (event) => {
+    if (activeResourceFolder !== 'custom' || !hasExternalFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    elements.assetList.classList.add('is-external-drop-target');
+  });
+  elements.assetList.addEventListener('dragover', (event) => {
+    if (activeResourceFolder !== 'custom' || !hasExternalFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+    elements.assetList.classList.add('is-external-drop-target');
+  });
+  elements.assetList.addEventListener('dragleave', (event) => {
+    if (!elements.assetList.contains(event.relatedTarget)) elements.assetList.classList.remove('is-external-drop-target');
+  });
+  elements.assetList.addEventListener('drop', (event) => {
+    elements.assetList.classList.remove('is-external-drop-target');
+    if (activeResourceFolder !== 'custom') return;
+    event.preventDefault();
+    importCustomImageFiles(event.dataTransfer?.files ?? []);
   });
   elements.sceneCards.addEventListener('pointerdown', (event) => {
     const nodeElement = event.target.closest('[data-node-id]');
@@ -1547,10 +2478,12 @@ function attachEvents() {
       const kind = resourceDrag.kind;
       const resourceId = resourceDrag.resourceId;
       const componentId = resourceDrag.componentId;
+      const fontComponentId = resourceDrag.fontComponentId;
       const sourceItem = resourceDrag.source;
       clearResourceDrag();
       if (shouldCreate && kind === 'image') void addDroppedImage(resourceId, event, sourceItem);
       if (shouldCreate && kind === 'button') void addDroppedButton(componentId, event);
+      if (shouldCreate && kind === 'font') addDroppedFont(fontComponentId, event);
     }
     if (canvasMove?.pointerId === event.pointerId) {
       canvasMove.element.classList.remove('is-moving');
@@ -1622,13 +2555,8 @@ function attachEvents() {
     if (hasPendingBinding()) void checkBoundResources({ requestPermission: true });
   });
   elements.customImageInput.addEventListener('change', () => {
-    customAssetLibrary.importFiles([...elements.customImageInput.files]);
+    importCustomImageFiles(elements.customImageInput.files);
     elements.customImageInput.value = '';
-    if (elements.buttonResourcePickerDialog.open && activeButtonPickerTab === 'custom') {
-      renderButtonResourcePicker();
-      return;
-    }
-    renderCustomImageFolder();
   });
   elements.muteResourceWarning.addEventListener('click', () => {
     localStorage.setItem(warningMuteKey, '1');
@@ -1638,6 +2566,21 @@ function attachEvents() {
   document.addEventListener('contextmenu', (event) => {
     event.preventDefault();
   });
+  // 编辑器不需要浏览器原生的双击选词/选图，也不允许页面内图片被原生拖出。
+  document.addEventListener('dblclick', (event) => {
+    event.preventDefault();
+  });
+  document.addEventListener('dragstart', (event) => {
+    if (event.target instanceof HTMLImageElement) event.preventDefault();
+  });
+  // 浏览器默认会把从资源管理器拖入的文件导航为新页面；全页禁止该默认行为。
+  // 真实导入只由上方“自定义贴图”目录的 drop 处理器完成。
+  document.addEventListener('dragover', (event) => {
+    if (hasExternalFiles(event.dataTransfer)) event.preventDefault();
+  });
+  document.addEventListener('drop', (event) => {
+    if (hasExternalFiles(event.dataTransfer)) event.preventDefault();
+  });
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
       closeCanvasDropdowns();
@@ -1645,6 +2588,18 @@ function attachEvents() {
     }
     const target = event.target;
     if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement || target?.isContentEditable) return;
+    if (!elements.buttonChildManager.hidden) {
+      const increaseChildLayer = event.key === '+' || event.code === 'NumpadAdd' || (event.code === 'Equal' && event.shiftKey);
+      const decreaseChildLayer = event.key === '-' || event.code === 'NumpadSubtract' || event.code === 'Minus';
+      if (increaseChildLayer || decreaseChildLayer) {
+        if (changeButtonChildLayerOrder(increaseChildLayer ? 1 : -1)) event.preventDefault();
+        return;
+      }
+      if (event.key === 'Delete') {
+        if (deleteSelectedButtonChild()) event.preventDefault();
+        return;
+      }
+    }
     const key = event.key.toLowerCase();
     if (event.ctrlKey && !event.altKey && key === 'c') {
       if (copySelectedCanvasNode()) event.preventDefault();
@@ -1657,7 +2612,7 @@ function attachEvents() {
     const increaseLayer = event.key === '+' || event.code === 'NumpadAdd' || (event.code === 'Equal' && event.shiftKey);
     const decreaseLayer = event.key === '-' || event.code === 'NumpadSubtract' || event.code === 'Minus';
     if (increaseLayer || decreaseLayer) {
-      if (changeSelectedDrawOrder(increaseLayer ? 1 : -1)) event.preventDefault();
+      if (changeSelectedLayerOrder(increaseLayer ? 1 : -1)) event.preventDefault();
       return;
     }
     if (event.key !== 'Delete') return;

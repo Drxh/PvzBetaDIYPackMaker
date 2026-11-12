@@ -11,6 +11,35 @@
       return image ? { ...image, ownsObjectUrl: false } : null;
     }
 
+    function copyChildrenForDraft(component) {
+      return (component?.children ?? []).map((child) => Object.freeze({
+        ...child,
+        image: child.image ? Object.freeze({ ...child.image, ownsObjectUrl: false }) : null,
+      }));
+    }
+
+    function releaseChildren(children, retainedObjectUrls = new Set()) {
+      for (const child of children ?? []) {
+        const image = child?.image;
+        if (image?.ownsObjectUrl && image.objectUrl && !retainedObjectUrls.has(image.objectUrl)) {
+          retainedObjectUrls.add(image.objectUrl);
+          releaseImage(image);
+        }
+      }
+    }
+
+    function materializeChildren(existingChildren, draftChildren) {
+      const oldChildren = existingChildren ?? [];
+      const nextChildren = (draftChildren ?? []).map((child) => {
+        const oldChild = oldChildren.find((candidate) => candidate.id === child.id);
+        const image = oldChild?.image?.objectUrl === child.image?.objectUrl ? oldChild.image : child.image;
+        return Object.freeze({ ...child, image: image ? Object.freeze({ ...image }) : null });
+      });
+      const retainedObjectUrls = new Set(nextChildren.map((child) => child.image?.objectUrl).filter(Boolean));
+      releaseChildren(oldChildren, retainedObjectUrls);
+      return Object.freeze(nextChildren);
+    }
+
     function createDraft(component = null) {
       return {
         images: {
@@ -19,6 +48,10 @@
           pressed: copyImageForDraft(component?.images?.pressed),
           disabled: copyImageForDraft(component?.images?.disabled),
         },
+        // 子控件是按钮资源内部图层草稿，不会在这里增加或重解释 Scenes JSON 结构。
+        children: copyChildrenForDraft(component),
+        // 主节点可置于子控件之间；未设置的旧控件按最底层处理。
+        baseLayerIndex: Number.isInteger(component?.baseLayerIndex) ? component.baseLayerIndex : 0,
       };
     }
 
@@ -57,6 +90,8 @@
         name: String(name || '').trim() || `按钮控件 ${nextId - 1}`,
         type: '按钮控件',
         images,
+        children: materializeChildren([], draft.children),
+        baseLayerIndex: Number.isInteger(draft.baseLayerIndex) ? draft.baseLayerIndex : 0,
         createdAt: Date.now(),
       });
       components.push(component);
@@ -79,6 +114,8 @@
         ...existing,
         name: String(name || '').trim() || existing.name,
         images: Object.freeze(images),
+        children: materializeChildren(existing.children, draft.children),
+        baseLayerIndex: Number.isInteger(draft.baseLayerIndex) ? draft.baseLayerIndex : 0,
         updatedAt: Date.now(),
       });
       components[index] = component;
@@ -92,6 +129,8 @@
         releaseImage(image);
         draft.images[state] = null;
       }
+      releaseChildren(draft.children);
+      draft.children = [];
     }
 
     function list() {
@@ -115,6 +154,7 @@
           releaseImage(image);
         }
       }
+      releaseChildren(component.children);
       return component;
     }
 
@@ -124,6 +164,7 @@
           const image = component.images[state];
           releaseImage(image);
         }
+        releaseChildren(component.children);
       }
     }
 
