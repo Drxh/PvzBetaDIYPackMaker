@@ -310,3 +310,106 @@
 - 隐藏文件选择框导入与外部拖入共用同一图片校验和资源创建流程；按钮状态贴图选择器打开“自定义贴图”页时也会同步刷新。
 - 场景节点的数组顺序即图层顺序：末尾为最前层。画布 Z 轴、右侧图层树与键盘 `+` / `-`、小键盘 `+` / `-` 调整共用该顺序；后续导出 JSON 时再据此自动生成绘制顺序数值。
 - 左侧资源标题旁的无作用刷新图标已移除。
+
+## 2026-11-13：按钮内部图片子图层控制柄改为独立 Scale 变换
+
+### 根因与范围
+
+- `beginButtonChildCanvasDrag` 原先只为形状贴图开放缩放；普通图片没有八个控制柄。
+- `moveButtonChildCanvasDrag` 把形状贴图与文字一起交给矩形调整分支，修改 `width/height` 而非 `scaleX/scaleY`；右侧缩放值因此不反映控制柄操作。
+- `renderButtonLiveChildren` 又优先使用该矩形作为图片基准尺寸，导致 Scale=1 不一定等于原图大小。图片基准与属性面板的 Scale 语义不一致。
+- 本次只改按钮编辑器内部预览、图片拖动入口及属性同步，不修改全局 Scene 坐标、全局选中框、文字排版、JSON 或 DLL。保留现有未提交修改，主节点仍可排序且不可删除。
+
+### 修改文件与方案
+
+- 新增 `src/editor/button-child-image-transform.js`：独立纯函数，以完整 `naturalWidth/naturalHeight`（含透明边缘）和按下时的 Scale 快照计算缩放，不裁剪透明像素、不回写原始宽高。
+- `app.js`：所有图片启用八个控制柄；图片缩放提前进入专用分支，只向管理器提交 `scaleX/scaleY`，不再调用文字矩形调整或字体适配。左右中点仅改 ScaleX，上下中点仅改 ScaleY；角点在锁定时按主导轴的相对变化同时调整两个 Scale，维持起始比例，采用管理器现有两位小数和最小 0.01 精度。
+- 图片缩放保持现有左上角 X/Y 原点不动；内部拖动仅改 X/Y。屏幕位移分别按当前按钮预览节点的横纵 CSS 比例反算，不使用全页面比例、不重复除以图片 Scale。未加载完原图时不开始缩放。
+- 图片和控制柄共用原图大小的透明定位框及同一个 CSS Scale；不再采用旧的图片 `width/height` 矩形。旧矩形数据保留在草稿中不清除、不迁移，但不作为按钮内部图片预览基准。文字仍用原有显示矩形和排版实现。
+- 画布控制柄操作及图片属性输入后，都回读管理器的最终 Scale，保持属性框与预览一致。停用旧路径以中文注释保留。
+- `index.html`：在 `app.js` 前加载独立模块，更新 app 缓存版本并保留旧引用注释。
+
+### 静态验证结果
+
+- `node --check` 通过：`app.js`、新图片变换模块、子图层管理器，以及 README 要求的 `scene-state.js`、`canvas-preferences.js`、`control-alignment-snapper.js`。
+- `pvzassistanttmp/button-child-image-scale-static-check.cjs` 通过：八方向控制柄、开关比例锁、边中点单轴缩放、非等比初始 Scale、最小缩放、非单位 CSS 横纵比例、同一拖动快照、内部移动仅改 X/Y、属性输入归一化与双向同步、图片未加载保护、文字矩形分支和主节点排序/禁止删除。使用真实管理器与实际 app 处理函数的 Node 模拟 DOM，不启动浏览器。
+- `pvzassistanttmp/button-child-preview-static-check.cjs` 通过：普通/形状图片控制柄，完整原图矩形与 Scale=(1,1)/(2,1)/(1,2)，旧图片矩形不再覆盖自然尺寸，文字矩形/内容、图层顺序、高亮和删除节点刷新。
+- `git diff --check` 通过。未提交、未推送，未编译或部署 DLL，未启动网页或游戏。
+- 浏览器真实布局、控制柄手感、透明 PNG 的视觉边界及文字视觉回归仍待用户验证；模拟 DOM 结果不等同于动态验收。
+
+## 2026-11-13：按钮资源拖入 Scene 后保持同一套逻辑设计尺寸
+
+### 根因
+
+- 按钮编辑器的主贴图受到预览容器最大宽高限制而独立缩小，内部图片、文字却仍使用未缩放的逻辑坐标。拖入 Scene 时主图重新按自然宽高初始化，因此两处看起来有不同的主图/子图比例。
+- 纯文字按钮的拖入流程另用字符数估算宽高，与编辑器真实字体测量公式不同。
+- Scene 之前分别处理子图百分比和文字屏幕字号，文字横向字形、描边、阴影没有随按钮整体等比例变换。
+- `createButtonSceneSnapshot` 虽先深拷贝了模板，随后重建 children 时又引用原 child 或浅拷贝其 style，存在共享子数据的路径。
+
+### 文件及方案
+
+- 新增 `src/editor/button-component-geometry.js`：两处共用的设计尺寸解析和显示比例计算。以完整原图自然宽高或编辑器同一文字测量结果为基准，不读取预览 DOM 的屏幕尺寸；图片尺寸按 URL 缓存，加载失败允许重试。
+- `src/editor/button-component-library.js`：草稿、创建及保存保留已有内存模型的 `baseWidth/baseHeight`，记录逻辑设计范围；不增加 Scenes JSON 或 DLL 协议。
+- `app.js`：保存按钮前计算设计尺寸；预览创建固定逻辑矩形、中心定位并对整套按钮统一 fit，主贴图不再单独适配预览窗口。子图层 X/Y、Scale、原图及文字矩形不变。
+- 拖入按钮时优先沿用资源设计尺寸，兼容旧资源时调用相同解析函数；资源拖动只传资源 ID，不使用缩略图或拖动浮层大小初始化实例。
+- Scene 按钮内部合成层固定为设计尺寸，子图百分比以此范围为基准，再统一按实例宽高和主画布 800×600 显示比例缩放全部图层、字形和文字效果。容器 ResizeObserver 仅重算显示变换，不回写资源或节点逻辑数据。
+- 快照的文字子图及图片子图全部深拷贝，保留资源 URL 的现有独立复制流程。旧的单独估算、屏幕字号换算及浅拷贝路径以中文注释保留。
+- `index.html`：加载新几何模块，更新本次修改的 app/按钮库缓存版本，旧引用保留注释。
+
+### 静态测试
+
+- `pvzassistanttmp/button-design-scene-static-check.cjs`：通过。使用实际资源库、Scene 状态、保存/拖入/快照/按钮渲染函数与模拟 DOM，检查预览整体 fit、保存自然设计尺寸、多次拖入相同尺寸、纯文字统一测量、内部图片坐标与 Scale、文字矩形、切换显示比例不修改逻辑数据、单实例调整宽高及子数据不影响其他实例/模板、快照无共享子样式。
+- `pvzassistanttmp/button-child-image-scale-static-check.cjs` 和 `button-child-preview-static-check.cjs`：通过，覆盖上一轮图片八柄/等比锁定/坐标换算、文字矩形、高亮/删除以及主节点排序回归。
+- `node --check`：app、新几何模块、按钮库及 README 要求的 scene-state、canvas-preferences、control-alignment-snapper 通过。
+- `git diff --check`：通过。
+- 本轮未修改全局选中框或全局对象坐标系统，未重写按钮编辑器，未运行网页/游戏、未部署 DLL、未提交或推送。上述均为 Node 静态/模拟 DOM 验证；实际浏览器视觉布局及拖动手感仍待用户验收。
+
+## 2026-11-13：矩形子图层拖入 Scene 后保持非等比缩放
+
+### 矩形数据与根因
+
+- 矩形属于形状资源 `kind: 'rect'`，原始逻辑宽高存于资源 definition 及 SVG 的 width/height/viewBox。按钮内部引用为 `type: '贴图'`、`image.source: 'shapes'`，子层保存 x/y/scaleX/scaleY；当前图片渲染不使用旧版子层 width/height，而以完整图片自然宽高为缩放基准。
+- 保存资源、复制 Scene 快照未发现宽高交换或 Scale 重复应用。编辑器按自然宽高建立图片矩形，再用 CSS transform 缩放；Scene 按自然宽高乘以 ScaleX/Y 设置图片显示框，并由按钮合成层处理画布显示比例。
+- 两种渲染方式对 SVG 的行为不同：原 SVG 未指定 preserveAspectRatio，默认 xMidYMid meet。Scene 改变图片显示框宽高后，SVG 内容仍会在框内等比居中，而编辑器的 transform 会拉伸已绘制的内容。例如 120×80 原图设置 ScaleX=0.25、ScaleY=3，设计框为 30×240，但旧 SVG 内容仅绘制为居中的 30×20 横矩形。这不是坐标或快照宽高交换。
+
+### 最小修改
+
+- `src/resources/shape-asset-library.js`：仅 kind=rect 的 SVG 增加 preserveAspectRatio="none"，使矩形内部视口按显示框独立映射 X/Y，得到原始 width×ScaleX、height×ScaleY。保留原始逻辑宽高、viewBox 和所有子层数据，不用 CSS 固定尺寸。旧 return 以注释保留，新增中文用途备注。
+- `index.html`：仅更新形状资源模块缓存版本为 20261113-2，旧引用注释保留。
+- 不修改 app.js、普通图片、按钮主贴图、文字、其他形状、Scene 坐标或通用变换实现。矩形资源本身具有相同的拉伸语义，编辑器原尺寸绘制不受此 SVG 映射属性影响。
+- 形状资源目前仅存在编辑会话内；新属性由新代码生成的矩形 Blob 携带，已有旧页面会话中的 Blob 不会自动重写。用户重载更新后的页面再创建矩形验证，注意重载会丢失未持久化的编辑内容。
+
+### 静态测试结果
+
+- `pvzassistanttmp/button-rectangle-scene-static-check.cjs`：通过。执行实际形状生成、子层管理、按钮库保存、Scene 快照复制和渲染尺寸函数；覆盖 60×180/Scale=1、120×80/Scale=(0.25,3)、60×180/Scale=(2,0.5)，检查 SVG 属性、宽高不交换、X/Y、Scale、快照 SVG 内容保留及 Zoom=0.5/1/2 不改逻辑数据，并检查其他形状输出维持默认映射。
+- `button-design-scene-static-check.cjs`、`button-child-image-scale-static-check.cjs`、`button-child-preview-static-check.cjs`：全部通过，覆盖按钮尺寸、普通图片、文字矩形、实例隔离、八柄、高亮删除及主节点排序回归。
+- `node --check`：app.js、shape-asset-library.js、scene-state.js、canvas-preferences.js、control-alignment-snapper.js 全部通过。
+- `git diff --check`：通过，仅提示既有文件的 LF/CRLF 转换警告。
+- 全部为源码/Node/模拟 DOM 验证，未启动网页或游戏，未进行浏览器 SVG 栅格绘制验证；实际视觉验收由用户进行。未编译部署 DLL、未提交推送。
+
+## 2026-11-13：按钮子控件统一绘制层级
+
+### 修正
+
+- 新增 `src/editor/button-layer-render-order.js`，仅从现有图层数组导出渲染顺序；不修改按钮资源、Scene 节点或 JSON 语义。
+- 按钮编辑器预览与主画布均为每个逻辑层预留三个不重叠的 `z-index`。主节点图片占该层第一个层级，状态文字占第二个，子控件使用其所属逻辑层的第一个层级。
+- 这消除了主节点含状态文字时与紧邻子控件同层的覆盖歧义，保持“数组末尾为最前层”和当前主节点可排序规则不变。
+- `index.html` 在 `app.js` 前加载该纯渲染模块，并更新 app 缓存版本。未改动已验收的矩形 SVG 非等比缩放修正。
+
+### 验证
+
+- `pvzassistanttmp/button-layer-render-order-static-check.cjs` 覆盖底层子控件、主节点和顶层子控件的独立层级（`1 / 4 / 7`），并确认编辑器与场景渲染均接入同一排序函数；同时断言高亮仅使非目标子控件带 `is-dimmed`，目标只带 `is-highlighted`。
+- 仍只做静态验证；未启动网页、游戏，未构建、部署、提交或推送。
+
+## 2026-11-13：后置网格遮住首个新放置控件
+
+### 根因与修正
+
+- 关闭“网格置于最前”后，网格 `::after` 伪元素仍使用 `z-index: 1`；场景数组中的首个节点同样从 `z-index: 1` 开始。伪元素位于 DOM 后方，同级时会覆盖首个节点，因此按钮或贴图首次放置后看起来仍被网格压住；后续节点为 `z-index: 2` 及以上，所以不会复现。
+- 将后置网格固定为 `z-index: 0`。保持前置网格 `z-index: 100` 与对齐辅助线 `z-index: 101` 不变，故开启“网格置于最前”时仍按原设计覆盖控件，而关闭后所有场景控件都在网格上方。
+
+### 验证
+
+- 仅调整 `styles.css` 的显示层叠关系；不改变节点数组、绘制顺序、吸附逻辑或 JSON。
+- `pvzassistanttmp/scene-grid-layer-static-check.cjs` 已通过：后置网格为 `0`、前置网格为 `100`、辅助线为 `101`，且首个场景节点从 `1` 开始。
+- 未启动网页或游戏。
