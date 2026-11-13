@@ -89,6 +89,7 @@
       elements.preview.style.fontWeight = valueOf(elements.fontWeight, '700');
       elements.preview.style.fontStyle = elements.italic?.checked ? 'italic' : 'normal';
       elements.preview.style.textAlign = valueOf(elements.textAlign, 'center');
+      elements.preview.style.alignContent = valueOf(elements.verticalAlign, 'center');
       elements.preview.style.color = textColor;
       const effects = createOutlineShadows(strokeColor, strokeWidth);
       if (shadowEnabled) {
@@ -99,6 +100,8 @@
 
       elements.preview.classList.toggle('is-left', valueOf(elements.textAlign, 'center') === 'left');
       elements.preview.classList.toggle('is-right', valueOf(elements.textAlign, 'center') === 'right');
+      elements.preview.classList.toggle('is-top', valueOf(elements.verticalAlign, 'center') === 'start');
+      elements.preview.classList.toggle('is-bottom', valueOf(elements.verticalAlign, 'center') === 'end');
       elements.preview.classList.toggle('is-stroked', strokeWidth > 0);
       elements.preview.classList.toggle('is-shadowed', shadowEnabled);
       elements.strokeFields.hidden = !strokeEnabled;

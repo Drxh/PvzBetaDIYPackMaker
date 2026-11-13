@@ -11,10 +11,16 @@
       return image ? { ...image, ownsObjectUrl: false } : null;
     }
 
+    // 状态文字是按钮自身的独立定义，不关联左侧“文字控件”资源。
+    function copyTextForDraft(text) {
+      return text ? Object.freeze({ ...text, style: text.style ? Object.freeze({ ...text.style }) : Object.freeze({}) }) : null;
+    }
+
     function copyChildrenForDraft(component) {
       return (component?.children ?? []).map((child) => Object.freeze({
         ...child,
         image: child.image ? Object.freeze({ ...child.image, ownsObjectUrl: false }) : null,
+        style: child.style ? Object.freeze({ ...child.style }) : null,
       }));
     }
 
@@ -32,8 +38,12 @@
       const oldChildren = existingChildren ?? [];
       const nextChildren = (draftChildren ?? []).map((child) => {
         const oldChild = oldChildren.find((candidate) => candidate.id === child.id);
-        const image = oldChild?.image?.objectUrl === child.image?.objectUrl ? oldChild.image : child.image;
-        return Object.freeze({ ...child, image: image ? Object.freeze({ ...image }) : null });
+        // 新建按钮时 oldChild 不存在；文字子控件也允许没有 image。
+        // 只有确实存在同一张旧贴图时才复用，不能因 undefined === undefined 误读 oldChild.image。
+        const reuseOldImage = Boolean(oldChild?.image?.objectUrl)
+          && oldChild.image.objectUrl === child.image?.objectUrl;
+        const image = reuseOldImage ? oldChild.image : child.image;
+        return Object.freeze({ ...child, image: image ? Object.freeze({ ...image }) : null, style: child.style ? Object.freeze({ ...child.style }) : null });
       });
       const retainedObjectUrls = new Set(nextChildren.map((child) => child.image?.objectUrl).filter(Boolean));
       releaseChildren(oldChildren, retainedObjectUrls);
@@ -48,10 +58,19 @@
           pressed: copyImageForDraft(component?.images?.pressed),
           disabled: copyImageForDraft(component?.images?.disabled),
         },
+        texts: {
+          default: copyTextForDraft(component?.texts?.default),
+          hover: copyTextForDraft(component?.texts?.hover),
+          pressed: copyTextForDraft(component?.texts?.pressed),
+          disabled: copyTextForDraft(component?.texts?.disabled),
+        },
         // 子控件是按钮资源内部图层草稿，不会在这里增加或重解释 Scenes JSON 结构。
         children: copyChildrenForDraft(component),
         // 主节点可置于子控件之间；未设置的旧控件按最底层处理。
         baseLayerIndex: Number.isInteger(component?.baseLayerIndex) ? component.baseLayerIndex : 0,
+        // 只保存逻辑设计尺寸，预览缩放不进入资源数据。
+        baseWidth: component?.baseWidth ?? null,
+        baseHeight: component?.baseHeight ?? null,
       };
     }
 
@@ -82,15 +101,36 @@
       return true;
     }
 
+    function setDraftText(draft, state, source) {
+      if (!draft || !BUTTON_IMAGE_STATES.includes(state) || !source) return null;
+      const text = Object.freeze({
+        name: String(source.name ?? '按钮文字'),
+        text: String(source.text ?? ''),
+        style: Object.freeze({ ...(source.style ?? {}) }),
+      });
+      draft.texts[state] = text;
+      return text;
+    }
+
+    function clearDraftText(draft, state) {
+      if (!draft || !BUTTON_IMAGE_STATES.includes(state)) return false;
+      draft.texts[state] = null;
+      return true;
+    }
+
     function addDraft(draft, name) {
-      if (!draft?.images?.default) return null;
+      if (!draft?.images?.default && !draft?.texts?.default) return null;
       const images = Object.freeze({ ...draft.images });
+      const texts = Object.freeze({ ...draft.texts });
       const component = Object.freeze({
         id: `button:${nextId++}`,
         name: String(name || '').trim() || `按钮控件 ${nextId - 1}`,
         type: '按钮控件',
         images,
+        texts,
         children: materializeChildren([], draft.children),
+        baseWidth: draft.baseWidth ?? null,
+        baseHeight: draft.baseHeight ?? null,
         baseLayerIndex: Number.isInteger(draft.baseLayerIndex) ? draft.baseLayerIndex : 0,
         createdAt: Date.now(),
       });
@@ -99,22 +139,27 @@
     }
 
     function updateDraft(componentId, draft, name) {
-      if (!draft?.images?.default) return null;
+      if (!draft?.images?.default && !draft?.texts?.default) return null;
       const index = components.findIndex((component) => component.id === componentId);
       if (index === -1) return null;
       const existing = components[index];
       const images = {};
+      const texts = {};
       for (const state of BUTTON_IMAGE_STATES) {
         const oldImage = existing.images[state];
         const draftImage = draft.images[state];
         images[state] = draftImage?.objectUrl === oldImage?.objectUrl ? oldImage : draftImage;
         if (oldImage && oldImage !== images[state]) releaseImage(oldImage);
+        texts[state] = draft.texts?.[state] ?? null;
       }
       const component = Object.freeze({
         ...existing,
         name: String(name || '').trim() || existing.name,
         images: Object.freeze(images),
+        texts: Object.freeze(texts),
         children: materializeChildren(existing.children, draft.children),
+        baseWidth: draft.baseWidth ?? null,
+        baseHeight: draft.baseHeight ?? null,
         baseLayerIndex: Number.isInteger(draft.baseLayerIndex) ? draft.baseLayerIndex : 0,
         updatedAt: Date.now(),
       });
@@ -131,6 +176,7 @@
       }
       releaseChildren(draft.children);
       draft.children = [];
+      for (const state of BUTTON_IMAGE_STATES) draft.texts[state] = null;
     }
 
     function list() {
@@ -168,7 +214,7 @@
       }
     }
 
-    return Object.freeze({ createDraft, setDraftImage, clearDraftImage, addDraft, updateDraft, discardDraft, list, get, remove, revokeAll });
+    return Object.freeze({ createDraft, setDraftImage, clearDraftImage, setDraftText, clearDraftText, addDraft, updateDraft, discardDraft, list, get, remove, revokeAll });
   }
 
   window.PvzBetaDIYMaker = Object.assign(window.PvzBetaDIYMaker ?? {}, { createButtonComponentLibrary });

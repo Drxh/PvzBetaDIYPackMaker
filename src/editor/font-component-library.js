@@ -12,6 +12,7 @@
         weight: String(style.weight || '700'),
         italic: Boolean(style.italic),
         align: ['left', 'center', 'right'].includes(style.align) ? style.align : 'center',
+        verticalAlign: ['start', 'center', 'end'].includes(style.verticalAlign) ? style.verticalAlign : 'center',
         color: String(style.color || '#ffffff'),
         strokeEnabled: Boolean(style.strokeEnabled),
         strokeColor: String(style.strokeColor || '#111827'),

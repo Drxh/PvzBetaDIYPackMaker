@@ -6,6 +6,27 @@
     let selectedId = null;
     let nextId = 1;
 
+    function createDefaultTextStyle() {
+      return Object.freeze({
+        family: 'Microsoft YaHei',
+        fontResourceId: null,
+        size: 36,
+        weight: '700',
+        italic: false,
+        align: 'center',
+        verticalAlign: 'center',
+        color: '#ffffff',
+        strokeEnabled: false,
+        strokeColor: '#111827',
+        strokeWidth: 2,
+        shadowEnabled: false,
+        shadowColor: '#000000',
+        shadowX: 2,
+        shadowY: 2,
+        shadowBlur: 0,
+      });
+    }
+
     function getChildren() {
       return Array.isArray(draft?.children) ? draft.children : [];
     }
@@ -63,14 +84,20 @@
       const label = type === 'text' ? '文字' : '贴图';
       const children = getChildren();
       const count = children.filter((child) => child.type === label).length + 1;
+      const isText = type === 'text';
       const child = Object.freeze({
         id: `button-child:${nextId++}`,
         type: label,
         name: `${label}子控件 ${String(count).padStart(2, '0')}`,
         image: null,
+        text: isText ? '示例文字' : '',
+        style: isText ? createDefaultTextStyle() : null,
         disabledOnly: false,
         x: 0,
         y: 0,
+        // 文字子控件使用独立的显示矩形；它不是缩放后的图片尺寸。
+        width: isText ? 180 : null,
+        height: isText ? 64 : null,
         // 与 Intro image 的 Scale 参数一致：1 为原始大小，不保存像素宽高。
         scaleX: 1,
         scaleY: 1,
@@ -95,7 +122,9 @@
       const children = getChildren();
       const index = children.findIndex((child) => child.id === selectedId);
       if (index < 0) return false;
-      releaseDraftImage(children[index].image);
+      // 子控件在草稿阶段只是对资源库或当前按钮资源的引用。不能在这里
+      // 回收 URL：同一资源可被别的子控件、按钮状态或画布实例复用。
+      // 真正独占的临时 URL 由按钮控件库在整套控件被替换/删除时统一释放。
       draft.children = children.filter((child) => child.id !== selectedId);
       selectedId = 'button-base';
       return true;
@@ -112,13 +141,12 @@
     }
 
     function releaseDraftImage(image) {
-      if (image?.ownsObjectUrl && image.objectUrl) URL.revokeObjectURL(image.objectUrl);
+      // 见 removeSelected。此处保留为兼容旧调用，不在子控件编辑阶段回收资源。
+      void image;
     }
 
     function setImage(childId, source) {
       if (!source?.objectUrl || !source?.name) return null;
-      const previous = getChildren().find((child) => child.id === childId)?.image;
-      if (previous?.objectUrl !== source.objectUrl) releaseDraftImage(previous);
       const image = Object.freeze({
         resourceId: String(source.id ?? source.name),
         name: String(source.name),
@@ -130,12 +158,23 @@
     }
 
     function clearImage(childId) {
-      releaseDraftImage(getChildren().find((child) => child.id === childId)?.image);
       return updateChild(childId, { image: null });
     }
 
     function setDisabledOnly(childId, disabledOnly) {
       return updateChild(childId, { disabledOnly: Boolean(disabledOnly) });
+    }
+
+    // 文字样式属于按钮内部图层；每次更新均生成新对象，避免影响左侧控件模板。
+    function setTextDefinition(childId, definition) {
+      const child = getChildren().find((candidate) => candidate.id === childId && candidate.type === '文字');
+      if (!child) return null;
+      const style = Object.freeze({ ...createDefaultTextStyle(), ...(child.style ?? {}), ...(definition?.style ?? {}) });
+      return updateChild(childId, {
+        name: String(definition?.name ?? child.name).trim() || child.name,
+        text: String(definition?.text ?? child.text ?? ''),
+        style,
+      });
     }
 
     function setGeometry(childId, geometry) {
@@ -148,6 +187,18 @@
         y: normalize(geometry.y, child.y ?? 0),
         scaleX: Math.max(.01, normalizeScale(geometry.scaleX, child.scaleX ?? 1)),
         scaleY: Math.max(.01, normalizeScale(geometry.scaleY, child.scaleY ?? 1)),
+        // 文字和形状贴图都拥有可编辑的显示矩形。普通贴图保持原始尺寸，
+        // 只有用户实际拖动形状的边角后才会写入 width/height。
+        width: child.type === '文字'
+          ? Math.max(20, normalize(geometry.width, child.width ?? 180))
+          : (child.image?.source === 'shapes' && geometry.width !== undefined
+            ? Math.max(1, normalize(geometry.width, child.width ?? 1))
+            : child.width ?? null),
+        height: child.type === '文字'
+          ? Math.max(20, normalize(geometry.height, child.height ?? 64))
+          : (child.image?.source === 'shapes' && geometry.height !== undefined
+            ? Math.max(1, normalize(geometry.height, child.height ?? 1))
+            : child.height ?? null),
       });
     }
 
@@ -166,7 +217,7 @@
       return commitStack(stack);
     }
 
-    return Object.freeze({ reset, list, getSelected, select, clearSelection, add, moveSelected, moveToVisualPosition, removeSelected, setImage, clearImage, setDisabledOnly, setGeometry });
+    return Object.freeze({ reset, list, getSelected, select, clearSelection, add, moveSelected, moveToVisualPosition, removeSelected, setImage, clearImage, setDisabledOnly, setTextDefinition, setGeometry });
   }
 
   window.PvzBetaDIYMaker = Object.assign(window.PvzBetaDIYMaker ?? {}, { createButtonChildLayerManager });
