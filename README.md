@@ -10,8 +10,7 @@ DIY 包制作器的网页原型。当前提供 Scenes 的图形编辑器式界�
 
 ## 一键更新
 
-将合规更新包放入 `updatetmpfile`，双击
-`tools\DIYPackMakerUpdater\DIYPackMakerUpdater.exe` 即可完成校验、替换与备份。
+启动 `tools\DIYPackMakerUpdater\DIYPackMakerUpdater.exe` 后保持窗口开启；它会持续监听 `updatetmpfile`，并在窗口中显示校验、解压、备份、替换和归档过程。
 
 更新包名称必须是：
 

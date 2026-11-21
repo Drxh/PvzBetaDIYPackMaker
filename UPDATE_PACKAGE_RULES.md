@@ -1,7 +1,6 @@
 # DIYPackMaker 安全更新包规则
 
-将更新包放到 `updatetmpfile` 根目录后，双击
-`tools\DIYPackMakerUpdater\DIYPackMakerUpdater.exe`。工具只识别符合下列命名规则的包；其他 `.zip` 会被忽略。一次只能放一个符合规则的包；成功后更新包会移动到 `updatetmpfile\applied`，被替换的旧文件会保留在 `updatetmpfile\backup`。
+双击 `tools\DIYPackMakerUpdater\DIYPackMakerUpdater.exe` 后保持窗口开启。它会持续监听 `updatetmpfile`，在窗口日志中显示“检测到压缩包 → 校验清单与哈希 → 解压 → 备份 → 替换 → 归档”的过程。工具只识别符合下列命名规则的包；其他 `.zip` 会被忽略。一次只能放一个符合规则的包；成功后更新包会移动到 `updatetmpfile\applied`，被替换的旧文件会保留在 `updatetmpfile\backup`。更新失败时 zip 会保留，修正后自动重新读取。
 
 ## 更新包名称（必须遵守）
 
