@@ -2,6 +2,41 @@
 function createSceneState(seedScene) {
   const nodes = seedScene.nodes.map((node) => ({ ...node }));
 
+  function normalizeName(name, fallback = '节点') {
+    return String(name ?? '').trim() || fallback;
+  }
+
+  function hasReservedSearchCharacter(name) {
+    return /"/.test(String(name ?? ''));
+  }
+
+  function normalizeCoordinate(value) {
+    const numeric = Number(value);
+    return Number.isFinite(numeric) ? numeric : 0;
+  }
+
+  function hasName(name, excludeId = null) {
+    return nodes.some((node) => node.id !== excludeId && node.name === name);
+  }
+
+  function createCopyName(name) {
+    // 连续复制“名称_副本01”时沿用原始名称，得到“名称_副本02”，不嵌套副本后缀。
+    const normalized = normalizeName(name);
+    const base = normalized.replace(/_副本\d+$/, '') || normalized;
+    let index = 1;
+    let candidate = `${base}_副本${String(index).padStart(2, '0')}`;
+    while (hasName(candidate)) {
+      index += 1;
+      candidate = `${base}_副本${String(index).padStart(2, '0')}`;
+    }
+    return candidate;
+  }
+
+  function createUniqueName(name, fallback) {
+    const normalized = normalizeName(name, fallback);
+    return hasName(normalized) ? createCopyName(normalized) : normalized;
+  }
+
   function getNode(nodeId) {
     return nodes.find((node) => node.id === nodeId) ?? nodes[0] ?? null;
   }
@@ -12,14 +47,21 @@ function createSceneState(seedScene) {
     const imageHeight = Math.max(1, Math.round(height));
     const node = {
       id: `Image${String(index).padStart(2, '0')}`,
-      name,
+      name: createUniqueName(name, '贴图'),
       type: '图片',
+      visibleCondition: 'true',
       // 坐标允许超出 800×600；预览画布负责裁剪画面外的部分。
-      x: Math.round(x),
-      y: Math.round(y),
+      x: normalizeCoordinate(x),
+      y: normalizeCoordinate(y),
       width: imageWidth,
       height: imageHeight,
+      // 贴图保留原始尺寸，属性栏中的宽高通过这两个缩放系数计算显示尺寸。
+      scaleX: 1,
+      scaleY: 1,
+      aspectRatioLocked: true,
       ddImage,
+      // 锁定节点仍会参与渲染与图层排序，但不接收画布选择和拖拽。
+      locked: false,
       hoverDDImage: null,
       action: 'null',
     };
@@ -31,16 +73,21 @@ function createSceneState(seedScene) {
   function addButtonNode({ name, componentId, componentSnapshot, x, y, width, height }) {
     const node = {
       id: createNodeId('Button'),
-      name: String(name || '按钮控件'),
+      name: createUniqueName(name, '按钮控件'),
       type: '按钮',
-      x: Math.round(x),
-      y: Math.round(y),
+      visibleCondition: 'true',
+      x: normalizeCoordinate(x),
+      y: normalizeCoordinate(y),
       width: Math.max(1, Math.round(width)),
       height: Math.max(1, Math.round(height)),
       componentId: String(componentId || ''),
       // 画布节点持有自己的配置副本，后续编辑该节点不会修改左侧控件模板或其他节点。
       buttonComponent: componentSnapshot ? structuredClone(componentSnapshot) : null,
+      // 禁用条件与可见条件同样采用原始 Intro 条件表达式；默认按钮可用。
+      disabledCondition: 'false',
+      // 兼容旧会话的布尔禁用状态；新属性面板只写入 disabledCondition。
       disabled: false,
+      locked: false,
       action: 'null',
     };
     nodes.push(node);
@@ -51,15 +98,17 @@ function createSceneState(seedScene) {
   function addFontNode({ name, componentId, componentSnapshot, x, y, width, height }) {
     const node = {
       id: createNodeId('Font'),
-      name: String(name || '字体控件'),
+      name: createUniqueName(name, '字体控件'),
       type: '文字',
-      x: Math.round(x),
-      y: Math.round(y),
+      visibleCondition: 'true',
+      x: normalizeCoordinate(x),
+      y: normalizeCoordinate(y),
       width: Math.max(1, Math.round(width)),
       height: Math.max(1, Math.round(height)),
       fontComponentId: String(componentId || ''),
       // 字体节点同样独立保存样式，避免多个已拖入文字控件相互联动。
       fontComponent: componentSnapshot ? structuredClone(componentSnapshot) : null,
+      locked: false,
       action: 'null',
     };
     nodes.push(node);
@@ -82,12 +131,22 @@ function createSceneState(seedScene) {
     const node = {
       ...snapshot,
       id: createNodeId(snapshot.type),
-      name: `${snapshot.name} 副本`,
-      x: Math.round(snapshot.x + offsetX),
-      y: Math.round(snapshot.y + offsetY),
+      name: createCopyName(snapshot.name),
+      x: normalizeCoordinate(snapshot.x) + normalizeCoordinate(offsetX),
+      y: normalizeCoordinate(snapshot.y) + normalizeCoordinate(offsetY),
     };
     nodes.push(node);
     return node;
+  }
+
+  function renameNode(nodeId, name) {
+    const node = nodes.find((entry) => entry.id === nodeId);
+    if (!node) return { node: null, error: 'unknown-node' };
+    const normalized = normalizeName(name, node.name);
+    if (hasReservedSearchCharacter(normalized)) return { node: null, error: 'reserved-search-character' };
+    if (hasName(normalized, node.id)) return { node: null, error: 'duplicate-name' };
+    node.name = normalized;
+    return { node, error: null };
   }
 
   // nodes 数组就是图层顺序：数组末尾是最前层。导出时再按这里的顺序自动生成绘制序号。
@@ -111,7 +170,7 @@ function createSceneState(seedScene) {
     return nodes.splice(index, 1)[0];
   }
 
-  return Object.freeze({ nodes, getNode, getLayerIndex, addImageNode, addButtonNode, addFontNode, pasteNode, moveLayer, removeNode });
+  return Object.freeze({ nodes, getNode, getLayerIndex, addImageNode, addButtonNode, addFontNode, pasteNode, renameNode, moveLayer, removeNode });
 }
 
 window.PvzBetaDIYMaker = Object.assign(window.PvzBetaDIYMaker ?? {}, { createSceneState });
