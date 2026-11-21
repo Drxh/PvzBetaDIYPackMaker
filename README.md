@@ -8,6 +8,19 @@ DIY 包制作器的网页原型。当前提供 Scenes 的图形编辑器式界�
 
 此版本仅为界面原型，尚未写入 JSON 或导出 DLL。
 
+## 一键更新
+
+将合规更新包放入 `updatetmpfile`，双击
+`tools\DIYPackMakerUpdater\DIYPackMakerUpdater.exe` 即可完成校验、替换与备份。
+
+更新包名称必须是：
+
+```text
+DIYPackMaker_Update_v版本_YYYYMMDD-HHMMSS.zip
+```
+
+例如 `DIYPackMaker_Update_v1.4.0_20261121-153000.zip`。完整的打包结构、清单和安全限制见 [UPDATE_PACKAGE_RULES.md](UPDATE_PACKAGE_RULES.md)。
+
 ## 给后续 AI 的维护说明
 
 修改前需阅读本文件、工作区 `AGENTS.md` 与 `PvzBetaAGENT/Mod框架Bot/AGENT.md`。
@@ -81,6 +94,8 @@ DIY 包制作器的网页原型。当前提供 Scenes 的图形编辑器式界�
 | `src/editor/testdll-scene.js` | 演示场景种子数据；当前应保持空节点数组 |
 | `src/resources/` | DDImage 目录、本地资源绑定、IndexedDB 与自定义贴图库 |
 | `tools/Import-DDImageCatalog.ps1` | 变量表转 DDImage 前端目录的导入工具，不是运行时脚本 |
+| `tools/DIYPackMakerUpdater/` | 一键更新器源码与轻量 EXE；运行中的更新器目录不可由更新包覆盖 |
+| `UPDATE_PACKAGE_RULES.md` | 给后续 AI 的更新包命名、清单与安全打包规则 |
 
 ## 修改后的最低静态检查
 

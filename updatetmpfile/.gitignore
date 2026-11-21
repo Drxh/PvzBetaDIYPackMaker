@@ -1,0 +1,5 @@
+# Update packages and transactional artifacts stay local.
+*.zip
+applied/
+backup/
+.staging-*/
