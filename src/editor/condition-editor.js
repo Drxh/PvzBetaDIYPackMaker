@@ -1,5 +1,10 @@
 (() => {
-  // 必须和 ExtraDIYList 的 IntroConditionParser 保持同一套条件语法。
+  /*
+   * [DIY停用-旧条件语法解析器]
+   * 原 TOKEN_PATTERN / tokenize / parseConditionExpression 仅做词法与括号检查，
+   * 不检查变量是否存在、变量类型、bool 算术、比较类型和除零；现已由独立的
+   * src/editor/condition-validator.js 统一负责。旧实现保留在注释中，便于回滚定位。
+  // 旧解析器没有完整类型检查；当前语法以本项目条件编译校验器的白名单规则为准。
   const TOKEN_PATTERN = /\s*(?:(\&\&|\|\||==|!=|>=|<=|>|<|!|\+|-|\*|\/|\(|\))|([A-Za-z_][\w.]*)|(\d+(?:\.\d+)?))/gy;
 
   function tokenize(expression) {
@@ -97,11 +102,44 @@
     }
   }
 
+  */
+
+  // [DIY兼容-条件解析入口] 保留原公开函数名，但统一转交独立校验器并返回完整类型信息。
+  function parseConditionExpression(expression, variableGroups = []) {
+    return window.PvzBetaDIYMaker.validateConditionExpression(expression, variableGroups);
+  }
+
   function createConditionEditorController({ elements, getVariableGroups, onCreateVariable }) {
     let apply = null;
     let autocompleteItems = [];
     let autocompleteIndex = 0;
     const collapsedVariableScopes = new Set();
+
+    // [DIY新增-条件实时校验] 每次输入、插入变量或变量库变更后调用独立编译校验器，并同步状态与应用按钮。
+    function validateCurrentExpression() {
+      const result = window.PvzBetaDIYMaker.validateConditionExpression(
+        elements.conditionExpression.value,
+        getVariableGroups(),
+      );
+      const status = elements.conditionExpressionStatus;
+      elements.saveConditionEditor.disabled = !result.valid;
+      elements.conditionExpression.setAttribute('aria-invalid', String(!result.valid));
+      status.classList.toggle('is-valid', result.valid);
+      status.classList.toggle('is-error', !result.valid);
+      if (result.valid) {
+        status.textContent = '条件语法正确';
+        status.dataset.valueType = result.type;
+        status.title = `推导类型：${result.type}`;
+      } else {
+        const position = Number.isInteger(result.errorOffset)
+          ? `第 ${result.errorOffset + 1} 个字符：`
+          : '';
+        status.textContent = `${position}${result.message}`;
+        status.dataset.valueType = '';
+        status.title = result.message;
+      }
+      return result;
+    }
 
     function renderVariableReferences() {
       elements.conditionVariableList.replaceChildren();
@@ -149,6 +187,9 @@
           const button = document.createElement('button');
           button.type = 'button';
           button.className = 'condition-variable-tree-entry';
+          // [DIY新增-条件变量类型过滤] string/const 保留显示与类型提示，但不可插入条件表达式。
+          button.disabled = ['string', 'const'].includes(entry.type);
+          button.title = button.disabled ? `${reference} 为 ${entry.type} 类型，不能用于条件表达式` : reference;
           button.dataset.conditionReference = reference;
           const branch = document.createElement('span');
           branch.className = 'variable-tree-branch';
@@ -166,6 +207,7 @@
         section.append(children);
         elements.conditionVariableList.append(section);
       });
+      validateCurrentExpression();
     }
 
     function insertReference(reference) {
@@ -177,6 +219,7 @@
       input.focus();
       input.setSelectionRange(cursor, cursor);
       renderAutocomplete();
+      validateCurrentExpression();
     }
 
     function getAutocompletePrefix() {
@@ -196,6 +239,7 @@
       input.focus();
       input.setSelectionRange(nextCursor, nextCursor);
       elements.conditionAutocomplete.hidden = true;
+      validateCurrentExpression();
     }
 
     function renderAutocomplete() {
@@ -205,7 +249,8 @@
         ? getVariableGroups().flatMap((group) => group.entries.map((entry) => ({
           reference: `${group.scope}.${entry.name}`,
           type: entry.type,
-        }))).filter((item) => item.reference.toLowerCase().startsWith(normalizedPrefix)).slice(0, 8)
+        }))).filter((item) => ['int', 'float', 'bool'].includes(item.type)
+          && item.reference.toLowerCase().startsWith(normalizedPrefix)).slice(0, 8)
         : [];
       autocompleteIndex = Math.min(autocompleteIndex, Math.max(0, autocompleteItems.length - 1));
       elements.conditionAutocomplete.replaceChildren();
@@ -235,6 +280,7 @@
       elements.conditionExpression.value = String(expression ?? '');
       renderVariableReferences();
       renderAutocomplete();
+      validateCurrentExpression();
       if (!elements.conditionEditorDialog.open) elements.conditionEditorDialog.showModal();
       elements.conditionExpression.focus();
     }
@@ -243,6 +289,7 @@
       elements.conditionExpression.addEventListener('input', () => {
         autocompleteIndex = 0;
         renderAutocomplete();
+        validateCurrentExpression();
       });
       elements.conditionExpression.addEventListener('keydown', (event) => {
         if (elements.conditionAutocomplete.hidden) return;
@@ -287,12 +334,15 @@
         if (button) insertReference(button.dataset.conditionToken);
       });
       elements.saveConditionEditor.addEventListener('click', () => {
+        // [DIY新增-非法条件保存拦截] 保存前再次校验；无效表达式不触发 onApply，也不关闭编辑器。
+        const validation = validateCurrentExpression();
+        if (!validation.valid) return;
         apply?.(elements.conditionExpression.value.trim());
         elements.conditionEditorDialog.close();
       });
     }
 
-    return Object.freeze({ open, attachEvents, renderVariableReferences, renderAutocomplete });
+    return Object.freeze({ open, attachEvents, renderVariableReferences, renderAutocomplete, validateCurrentExpression });
   }
 
   window.PvzBetaDIYMaker = Object.assign(window.PvzBetaDIYMaker ?? {}, {
