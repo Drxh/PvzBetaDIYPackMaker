@@ -9,7 +9,14 @@
     <!-- [DIY新增-按钮控件制作器] 保留上一版样式引用；当前按钮控件制作器与图层树使用新样式版本。 -->
     <!-- <link rel="stylesheet" href="styles.css?v=20261111-10" /> -->
     <!-- <link rel="stylesheet" href="styles.css?v=20261113-3" /> -->
-  <link rel="stylesheet" href="styles.css?v=20261115-11" />
+  <!-- [DIY新增-文字节点属性面板] 当前版本包含文字节点属性面板及隐藏按钮入口修正。 -->
+  <!-- [DIY停用-文字布局位置调整缓存] 原 v1.4.2 CSS 引用保留，v1.4.3 切换至新样式以强制刷新。 -->
+  <!-- <link rel="stylesheet" href="styles.css?v=20261122-151400" /> -->
+  <!-- [DIY停用-形状节点属性缓存] 保留 v1.4.3 样式引用作为回退记录。 -->
+  <!-- <link rel="stylesheet" href="styles.css?v=20261122-152431" /> -->
+  <!-- [DIY新增-形状节点属性与缩放控制] 载入形状属性面板及双轴控制点样式。 -->
+  <!-- [DIY新增-条件校验反馈样式] 当前版本包含条件语法校验状态样式。 -->
+  <link rel="stylesheet" href="styles.css?v=20261122-185000" />
   </head>
   <body>
     <main class="app-shell">
@@ -89,19 +96,96 @@
             <div class="property-group" id="nodeBasicProperties">
             <h3>基础</h3>
             <label>节点名称<input id="nodeName" value="" /></label>
-            <label class="button-component-reference" id="buttonComponentReferenceField" hidden>控件来源<button id="buttonComponentReference" type="button" disabled title="定位到左侧按钮控件"></button></label>
+            <!-- [DIY修正-通用控件来源] 按钮、文字和贴图节点均显示其创建来源，并可定位回左侧资源。 -->
+            <label class="button-component-reference" id="buttonComponentReferenceField" hidden>控件来源<button id="buttonComponentReference" type="button" disabled aria-label="定位到来源控件" title="定位到来源控件"></button></label>
             <label>可见条件<select id="visibleConditionMode"><option value="true">true</option><option value="false">false</option><option value="condition">条件体</option></select></label>
             <button class="condition-editor-open" id="openConditionEditor" type="button" hidden>ƒx 编辑条件体</button>
             <label id="disabledConditionField" hidden>禁用条件<select id="disabledConditionMode"><option value="true">true</option><option value="false" selected>false</option><option value="condition">条件体</option></select></label>
             <button class="condition-editor-open" id="openDisabledConditionEditor" type="button" hidden>ƒx 编辑条件体</button>
           </div>
+            <!-- [DIY新增-文字节点属性面板] 文字节点直接在右侧属性栏编辑内容与完整字体样式，不再打开独立文字控件弹窗。 -->
+            <div class="property-group node-text-properties" id="nodeTextProperties" hidden>
+              <h3>文字属性</h3>
+              <section class="text-component-properties node-text-editor-fields">
+                <label class="text-content-field" for="nodeTextContent"><span>文字内容</span><textarea id="nodeTextContent" rows="3" maxlength="240" spellcheck="false"></textarea></label>
+                <div class="text-property-group">
+                  <div class="text-property-heading"><h3>字体</h3><div class="text-font-actions"><button class="text-system-fonts" id="nodeTextLoadCustomFont" type="button">加载自定义字体</button><button class="text-system-fonts" id="nodeTextReadSystemFonts" type="button">读取系统字体</button></div></div>
+                  <label class="text-field-wide" for="nodeTextFontFamily"><span>字体名称</span><select id="nodeTextFontFamily">
+                    <option value="Microsoft YaHei" selected>微软雅黑（Microsoft YaHei）</option>
+                    <option value="SimSun">宋体（SimSun）</option>
+                    <option value="SimHei">黑体（SimHei）</option>
+                    <option value="KaiTi">楷体（KaiTi）</option>
+                    <option value="FangSong">仿宋（FangSong）</option>
+                    <option value="Segoe UI">Segoe UI</option>
+                    <option value="Arial">Arial</option>
+                    <option value="Times New Roman">Times New Roman</option>
+                    <option value="Courier New">Courier New</option>
+                  </select></label>
+                  <div class="text-field-grid three">
+                    <label for="nodeTextFontSize"><span>字号</span><input id="nodeTextFontSize" type="number" min="1" max="240" value="36" /></label>
+                    <label for="nodeTextFontWeight"><span>字重</span><select id="nodeTextFontWeight"><option value="50">细体</option><option value="400">常规</option><option value="700" selected>粗体</option></select></label>
+                    <label class="text-toggle-field"><input id="nodeTextFontItalic" type="checkbox" /><span>倾斜</span></label>
+                  </div>
+                  <div class="text-field-grid two">
+                    <label for="nodeTextAlign"><span>水平对齐</span><select id="nodeTextAlign"><option value="left">左对齐</option><option value="center" selected>居中</option><option value="right">右对齐</option></select></label>
+                    <label for="nodeTextVerticalAlign"><span>垂直对齐</span><select id="nodeTextVerticalAlign"><option value="start">顶部</option><option value="center" selected>居中</option><option value="end">底部</option></select></label>
+                  </div>
+                </div>
+                <!-- [DIY调整-文字节点颜色分组] 文字颜色独立于描边和阴影效果，避免把颜色开关混入描边设置。 -->
+                <div class="text-property-group node-text-color-group">
+                  <div class="text-property-heading"><h3>颜色</h3></div>
+                  <label for="nodeTextColor"><span>文字颜色</span><input id="nodeTextColor" type="color" value="#ffffff" /></label>
+                </div>
+                <!-- [DIY调整-文字节点效果分组] 描边与阴影统一归入效果分组，各自拥有独立标题及标题行开关。 -->
+                <div class="text-property-group node-text-effects-group">
+                  <div class="text-property-heading"><h3>效果</h3></div>
+                  <section class="node-text-effect-section" aria-labelledby="nodeTextStrokeHeading">
+                    <div class="text-property-heading"><h3 id="nodeTextStrokeHeading">描边</h3><label class="text-toggle-field"><input id="nodeTextStrokeEnabled" type="checkbox" /><span>启用描边</span></label></div>
+                    <div class="text-field-grid two" id="nodeTextStrokeFields" hidden>
+                      <label for="nodeTextStrokeColor"><span>描边颜色</span><input id="nodeTextStrokeColor" type="color" value="#111827" /></label>
+                      <label for="nodeTextStrokeWidth"><span>描边宽度</span><input id="nodeTextStrokeWidth" type="number" min="0" max="32" value="2" /></label>
+                    </div>
+                  </section>
+                  <div class="text-property-divider" aria-hidden="true"></div>
+                  <section class="node-text-effect-section" aria-labelledby="nodeTextShadowHeading">
+                    <div class="text-property-heading"><h3 id="nodeTextShadowHeading">阴影</h3><label class="text-toggle-field"><input id="nodeTextShadowEnabled" type="checkbox" /><span>启用阴影</span></label></div>
+                    <div class="text-field-grid four" id="nodeTextShadowFields" hidden>
+                      <label for="nodeTextShadowColor"><span>颜色</span><input id="nodeTextShadowColor" type="color" value="#000000" /></label>
+                      <label for="nodeTextShadowX"><span>X</span><input id="nodeTextShadowX" type="number" min="-80" max="80" value="2" /></label>
+                      <label for="nodeTextShadowY"><span>Y</span><input id="nodeTextShadowY" type="number" min="-80" max="80" value="2" /></label>
+                      <label for="nodeTextShadowBlur"><span>模糊</span><input id="nodeTextShadowBlur" type="number" min="0" max="80" value="0" /></label>
+                    </div>
+                  </section>
+                </div>
+              </section>
+            </div>
             <div class="property-group" id="nodeGeometryProperties">
-            <h3>位置与尺寸 <span>800 × 600</span></h3>
-            <div class="coordinate-grid"><label>X<input id="positionX" type="number" step="any" value="" /></label><label>Y<input id="positionY" type="number" step="any" value="" /></label><label id="nodeWidthField">宽<input id="nodeWidth" type="number" min="1" step="1" value="" /></label><label id="nodeHeightField">高<input id="nodeHeight" type="number" min="1" step="1" value="" /></label></div>
+            <!-- [DIY修正-文字节点布局尺寸] 文字节点宽高表示文本框布局范围，不代表字号或缩放。 -->
+            <h3><strong id="nodeGeometryHeading">位置与尺寸</strong><span>800 × 600</span></h3>
+            <div class="coordinate-grid"><label>X<input id="positionX" type="number" step="any" value="" /></label><label>Y<input id="positionY" type="number" step="any" value="" /></label><label id="nodeWidthField"><span id="nodeWidthLabel">宽</span><input id="nodeWidth" type="number" min="1" step="1" value="" /></label><label id="nodeHeightField"><span id="nodeHeightLabel">高</span><input id="nodeHeight" type="number" min="1" step="1" value="" /></label></div>
+            <!-- [DIY新增-文字节点布局尺寸说明] 文字节点的宽高仅定义文本布局框，不参与字号缩放。 -->
+            <small class="node-text-geometry-hint" id="nodeTextGeometryHint" hidden>文字框宽度和高度用于布局、水平/垂直对齐，不改变文字大小；文字大小由上方“字号”控制。</small>
             <label class="image-aspect-toggle" id="imageAspectToggle" hidden><input id="imageAspectRatioLocked" type="checkbox" checked /> 等比缩放</label>
           </div>
+            <!-- [DIY新增-画布形状属性] 形状节点独立编辑形状类型、填充、透明度、描边和圆角；不适用的字段直接隐藏。 -->
+            <div class="property-group node-shape-properties" id="nodeShapeProperties" hidden>
+              <h3>形状属性</h3>
+              <div class="shape-editor-fields node-shape-fields">
+                <label for="nodeShapeKind"><span>形状类型</span><select id="nodeShapeKind"><option value="rect">矩形</option><option value="rounded-rect">圆角矩形</option><option value="ellipse">圆形 / 椭圆</option><option value="triangle">三角形</option></select></label>
+                <div class="shape-editor-grid">
+                  <label for="nodeShapeFill"><span>填充颜色</span><input id="nodeShapeFill" type="color" value="#ffffff" /></label>
+                  <label for="nodeShapeOpacity"><span>填充透明度 <output id="nodeShapeOpacityValue">100%</output></span><input id="nodeShapeOpacity" type="range" min="0" max="100" value="100" /></label>
+                </div>
+                <label class="shape-editor-toggle"><input id="nodeShapeStrokeEnabled" type="checkbox" /> <span>启用描边</span></label>
+                <div class="shape-editor-grid" id="nodeShapeStrokeFields" hidden>
+                  <label for="nodeShapeStroke"><span>描边颜色</span><input id="nodeShapeStroke" type="color" value="#111827" /></label>
+                  <label for="nodeShapeStrokeWidth"><span>描边宽度</span><input id="nodeShapeStrokeWidth" type="number" min="0" max="128" value="1" /></label>
+                </div>
+                <label id="nodeShapeRadiusField" for="nodeShapeRadius" hidden><span>圆角半径</span><input id="nodeShapeRadius" type="number" min="0" max="1024" value="12" /></label>
+              </div>
+            </div>
             <!-- 贴图资源由左侧拖入时确定；纯渲染节点不在属性面板重复选择资源。 -->
-            <div class="property-group" id="nodeRenderProperties">
+            <div class="property-group" id="nodeRenderProperties" hidden>
             <h3>渲染</h3>
             <label>默认贴图<div class="resource-picker"><span id="ddImageName">0x006A72C8</span><button type="button">⌄</button></div></label>
             <div class="ddimage-preview" id="ddImagePreview"><span>等待本地资源检查</span></div>
@@ -135,8 +219,8 @@
       <section class="condition-editor-shell">
         <header><div><h2 id="conditionEditorTitle">条件体</h2><p>可供所有控件复用的逻辑条件</p></div><button type="button" class="button-component-close" data-close-condition-editor aria-label="关闭条件编辑器">×</button></header>
         <div class="condition-editor-body">
-          <section class="condition-expression-panel"><label for="conditionExpression">条件表达式</label><div class="condition-expression-input"><textarea id="conditionExpression" rows="3" spellcheck="false" placeholder="例如：(Save.A + Save.B) > 5"></textarea><div class="condition-autocomplete" id="conditionAutocomplete" hidden></div></div><small>支持数值四则运算、比较和逻辑运算。</small></section>
-          <section class="condition-builder-panel"><div class="condition-builder-heading"><h3>变量与运算</h3><small>点击变量或运算符插入到输入位置</small></div><div class="condition-operator-list" id="conditionOperatorList"><button type="button" data-condition-token=" && ">且 &&</button><button type="button" data-condition-token=" || ">或 ||</button><button type="button" data-condition-token=" !">非 !</button><button type="button" data-condition-token=" + ">加 +</button><button type="button" data-condition-token=" - ">减 −</button><button type="button" data-condition-token=" * ">乘 ×</button><button type="button" data-condition-token=" / ">除 ÷</button><button type="button" data-condition-token=" > ">大于 &gt;</button><button type="button" data-condition-token=" >= ">大于等于 ≥</button><button type="button" data-condition-token=" < ">小于 &lt;</button><button type="button" data-condition-token=" <= ">小于等于 ≤</button><button type="button" data-condition-token=" == ">等于 ==</button><button type="button" data-condition-token="( ">(</button><button type="button" data-condition-token=" )">)</button></div><div class="condition-variable-list" id="conditionVariableList"></div></section>
+          <section class="condition-expression-panel"><label for="conditionExpression">条件表达式</label><div class="condition-expression-input"><textarea id="conditionExpression" rows="3" spellcheck="false" placeholder="例如：(Save.A + Save.B) > 5"></textarea><div class="condition-autocomplete" id="conditionAutocomplete" hidden></div></div><small>支持数值四则运算、比较和逻辑运算。</small><small id="conditionExpressionStatus" class="condition-validation-status" role="status" aria-live="polite">请输入条件表达式</small></section>
+          <section class="condition-builder-panel"><div class="condition-builder-heading"><h3>变量与运算</h3><small>点击变量或运算符插入到输入位置</small></div><div class="condition-operator-list" id="conditionOperatorList"><button type="button" data-condition-token=" && ">且 &&</button><button type="button" data-condition-token=" || ">或 ||</button><button type="button" data-condition-token=" !">非 !</button><button type="button" data-condition-token=" + ">加 +</button><button type="button" data-condition-token=" - ">减 −</button><button type="button" data-condition-token=" * ">乘 ×</button><button type="button" data-condition-token=" / ">除 ÷</button><button type="button" data-condition-token=" > ">大于 &gt;</button><button type="button" data-condition-token=" >= ">大于等于 ≥</button><button type="button" data-condition-token=" < ">小于 &lt;</button><button type="button" data-condition-token=" <= ">小于等于 ≤</button><button type="button" data-condition-token=" == ">等于 ==</button><button type="button" data-condition-token=" != ">不等 !=</button><button type="button" data-condition-token="( ">(</button><button type="button" data-condition-token=" )">)</button></div><div class="condition-variable-list" id="conditionVariableList"></div></section>
         </div>
         <footer><button type="button" data-close-condition-editor>取消</button><button type="button" class="variable-editor-save" id="saveConditionEditor">应用条件</button></footer>
       </section>
@@ -414,7 +498,7 @@
           <footer class="button-child-manager-footer">使用 +、- 调整图层；Delete 删除子控件</footer>
         </aside>
 
-        <!-- 贴图子控件使用相对按钮节点的坐标及原有 image 缩放语义。 -->
+        <!-- [DIY修复-按钮贴图子控件尺寸语义] 贴图子控件使用相对坐标与显式 width/height。 -->
         <aside class="button-child-image-editor" id="buttonChildImageEditor" aria-label="编辑贴图子控件" hidden>
           <header class="button-child-manager-header">
             <div><h3 id="buttonChildImageTitle">编辑贴图子控件</h3><p>配置贴图与禁用显示条件</p></div>
@@ -427,13 +511,19 @@
               <div class="button-state-file-row"><span class="button-state-file-name" id="buttonChildImageFileName">尚未选择贴图</span><button type="button" class="button-state-clear" id="clearButtonChildImage" disabled>清空</button><button type="button" class="button-state-pick" id="pickButtonChildImage">选择贴图</button></div>
             </section>
             <section class="button-child-geometry" aria-label="贴图位置与大小">
-              <div class="button-child-geometry-heading"><h4>相对坐标与缩放</h4><label class="button-child-aspect"><input id="buttonChildLockAspect" type="checkbox" checked /> 等比缩放</label></div>
+              <div class="button-child-geometry-heading"><h4>相对坐标与尺寸</h4><label class="button-child-aspect"><input id="buttonChildLockAspect" type="checkbox" checked /> 等比调整</label></div>
               <div class="button-child-geometry-fields">
                 <label for="buttonChildX"><span>X</span><input id="buttonChildX" type="number" step="1" value="0" /></label>
                 <label for="buttonChildY"><span>Y</span><input id="buttonChildY" type="number" step="1" value="0" /></label>
+                <label for="buttonChildWidth"><span>宽度</span><input id="buttonChildWidth" type="number" min="1" step="1" value="" /></label>
+                <label for="buttonChildHeight"><span>高度</span><input id="buttonChildHeight" type="number" min="1" step="1" value="" /></label>
+              </div>
+              <!-- [DIY停用-按钮贴图 Scale 属性] 旧 Scale 输入保留注释，现由 width/height 直接控制子贴图尺寸。
+              <div class="button-child-geometry-fields">
                 <label for="buttonChildScaleX"><span>宽度缩放</span><input id="buttonChildScaleX" type="number" min="0.01" step="0.01" value="1" /></label>
                 <label for="buttonChildScaleY"><span>高度缩放</span><input id="buttonChildScaleY" type="number" min="0.01" step="0.01" value="1" /></label>
               </div>
+              -->
             </section>
             <label class="button-child-option"><input id="buttonChildDisabledOnly" type="checkbox" /> <span>仅禁用状态显示</span></label>
           </div>
@@ -640,9 +730,10 @@
     <script src="src/resources/local-resource-binding.js?v=20261110-8"></script>
     <script src="src/resources/resource-binding-store.js?v=20261110-8"></script>
     <script src="src/resources/custom-asset-library.js?v=20261112-13"></script>
-    <!-- 矩形 SVG 修复内部非等比映射；保留旧缓存引用。 -->
-    <!-- <script src="src/resources/shape-asset-library.js?v=20261113-1"></script> -->
-    <script src="src/resources/shape-asset-library.js?v=20261113-2"></script>
+    <!-- [DIY停用-形状贴图库缓存] 保留 v20261113-2 模块引用作为回退记录。 -->
+    <!-- <script src="src/resources/shape-asset-library.js?v=20261113-2"></script> -->
+    <!-- [DIY新增-形状贴图库编辑删除] 载入资源更新、删除和描边参数保留逻辑。 -->
+    <script src="src/resources/shape-asset-library.js?v=20261122-160000"></script>
     <script src="src/resources/custom-font-library.js?v=20261112-1"></script>
     <script src="src/resources/system-font-catalog.js?v=20261112-2"></script>
     <script src="src/search/pinyin-resource-search.js?v=20261111-1"></script>
@@ -654,14 +745,16 @@
     <!-- [DIY新增-按钮控件库模块] 管理按钮控件草稿、四种状态贴图及本次编辑会话中的资源对象。 -->
     <!-- <script src="src/editor/button-component-library.js?v=20261113-2"></script> -->
     <script src="src/editor/button-component-library.js?v=20261113-3"></script>
-  <script src="src/editor/button-child-layer-manager.js?v=20261113-1"></script>
+  <script src="src/editor/button-child-layer-manager.js?v=20261122-163000"></script>
     <!-- 图片子图层独立缩放计算，不复用文字布局或全局 Scene 变换。 -->
-    <script src="src/editor/button-child-image-transform.js?v=20261113-1"></script>
+    <script src="src/editor/button-child-image-transform.js?v=20261122-163000"></script>
     <!-- 统一按钮编辑器与场景画布的子控件绘制层级，避免相邻层发生同级覆盖。 -->
     <script src="src/editor/button-layer-render-order.js?v=20261113-1"></script>
     <script src="src/editor/button-component-geometry.js?v=20261113-1"></script>
     <script src="src/editor/variable-library.js?v=20261114-10"></script>
-    <script src="src/editor/condition-editor.js?v=20261115-5"></script>
+    <!-- [DIY新增-条件编译校验器] 必须先于条件编辑器加载，提供唯一的词法、语法与类型校验入口。 -->
+    <script src="src/editor/condition-validator.js?v=20261122-185000"></script>
+    <script src="src/editor/condition-editor.js?v=20261122-185000"></script>
     <!-- 变量树与编辑弹窗独立于场景与资源面板，避免继续堆入主脚本。 -->
     <script src="src/editor/variable-panel-controller.js?v=20261115-5"></script>
     <script src="src/editor/font-component-library.js?v=20261112-2"></script>
@@ -672,6 +765,13 @@
     <!-- <script src="app.js?v=20261113-5"></script> -->
   <!-- <script src="app.js?v=20261113-6"></script> -->
   <!-- <script src="app.js?v=20261113-7"></script> -->
-  <script src="app.js?v=20261115-18"></script>
+  <!-- [DIY新增-文字节点属性面板] 当前版本接入文字节点属性读写与实时画布更新。 -->
+  <!-- [DIY停用-文字布局位置调整缓存] 保留 v1.4.2 主脚本引用作为回退记录。 -->
+  <!-- <script src="app.js?v=20261122-151400"></script> -->
+  <!-- [DIY停用-形状节点属性缓存] 保留 v1.4.3 主脚本引用作为回退记录。 -->
+  <!-- <script src="app.js?v=20261122-152431"></script> -->
+  <!-- [DIY新增-形状节点属性与资源管理] 接入形状节点属性、编辑删除与来源校验。 -->
+  <!-- [DIY新增-条件校验状态接线] 主脚本读取条件校验状态元素并接入应用拦截。 -->
+  <script src="app.js?v=20261122-185000"></script>
   </body>
 </html>

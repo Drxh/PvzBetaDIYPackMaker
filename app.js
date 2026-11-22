@@ -1,7 +1,7 @@
 const {
   resolveButtonDesignSize,
   buttonDisplayScale,
-  resizeButtonChildImageScale,
+  resizeButtonChildImageGeometry,
   getButtonLayerRenderOrder,
   ddImageCatalog,
   findDDImage,
@@ -53,8 +53,9 @@ const elements = {
   buttonChildHighlight: document.querySelector('#buttonChildHighlight'),
   buttonChildX: document.querySelector('#buttonChildX'),
   buttonChildY: document.querySelector('#buttonChildY'),
-  buttonChildScaleX: document.querySelector('#buttonChildScaleX'),
-  buttonChildScaleY: document.querySelector('#buttonChildScaleY'),
+  // [DIY修复-按钮贴图子控件直接宽高] 贴图子控件属性面板不再把尺寸暴露为 Scale。
+  buttonChildWidth: document.querySelector('#buttonChildWidth'),
+  buttonChildHeight: document.querySelector('#buttonChildHeight'),
   buttonChildLockAspect: document.querySelector('#buttonChildLockAspect'),
   buttonChildTextEditor: document.querySelector('#buttonChildTextEditor'),
   buttonChildTextTitle: document.querySelector('#buttonChildTextTitle'),
@@ -157,6 +158,11 @@ const elements = {
   positionY: document.querySelector('#positionY'),
   nodeWidthField: document.querySelector('#nodeWidthField'),
   nodeHeightField: document.querySelector('#nodeHeightField'),
+  // [DIY新增-文字节点布局尺寸] 右侧宽高字段在文字节点中显示为文本框布局宽高。
+  nodeWidthLabel: document.querySelector('#nodeWidthLabel'),
+  nodeHeightLabel: document.querySelector('#nodeHeightLabel'),
+  nodeGeometryHeading: document.querySelector('#nodeGeometryHeading'),
+  nodeTextGeometryHint: document.querySelector('#nodeTextGeometryHint'),
   nodeWidth: document.querySelector('#nodeWidth'),
   nodeHeight: document.querySelector('#nodeHeight'),
   imageAspectToggle: document.querySelector('#imageAspectToggle'),
@@ -167,6 +173,8 @@ const elements = {
   openDisabledConditionEditor: document.querySelector('#openDisabledConditionEditor'),
   conditionEditorDialog: document.querySelector('#conditionEditorDialog'),
   conditionExpression: document.querySelector('#conditionExpression'),
+  // [DIY新增-条件校验状态] 将条件语法校验结果显示在条件体输入框下方。
+  conditionExpressionStatus: document.querySelector('#conditionExpressionStatus'),
   conditionAutocomplete: document.querySelector('#conditionAutocomplete'),
   conditionOperatorList: document.querySelector('#conditionOperatorList'),
   conditionVariableList: document.querySelector('#conditionVariableList'),
@@ -174,6 +182,40 @@ const elements = {
   actionValue: document.querySelector('#actionValue'),
   nodeRenderProperties: document.querySelector('#nodeRenderProperties'),
   nodeInteractionProperties: document.querySelector('#nodeInteractionProperties'),
+  // [DIY新增-文字节点属性面板] 右侧文字节点属性输入；直接写入当前文字节点的独立快照。
+  nodeTextProperties: document.querySelector('#nodeTextProperties'),
+  nodeTextContent: document.querySelector('#nodeTextContent'),
+  nodeTextFontFamily: document.querySelector('#nodeTextFontFamily'),
+  nodeTextLoadCustomFont: document.querySelector('#nodeTextLoadCustomFont'),
+  nodeTextReadSystemFonts: document.querySelector('#nodeTextReadSystemFonts'),
+  nodeTextFontSize: document.querySelector('#nodeTextFontSize'),
+  nodeTextFontWeight: document.querySelector('#nodeTextFontWeight'),
+  nodeTextFontItalic: document.querySelector('#nodeTextFontItalic'),
+  nodeTextAlign: document.querySelector('#nodeTextAlign'),
+  nodeTextVerticalAlign: document.querySelector('#nodeTextVerticalAlign'),
+  nodeTextColor: document.querySelector('#nodeTextColor'),
+  nodeTextStrokeEnabled: document.querySelector('#nodeTextStrokeEnabled'),
+  nodeTextStrokeColor: document.querySelector('#nodeTextStrokeColor'),
+  nodeTextStrokeWidth: document.querySelector('#nodeTextStrokeWidth'),
+  nodeTextStrokeFields: document.querySelector('#nodeTextStrokeFields'),
+  nodeTextShadowEnabled: document.querySelector('#nodeTextShadowEnabled'),
+  nodeTextShadowColor: document.querySelector('#nodeTextShadowColor'),
+  nodeTextShadowX: document.querySelector('#nodeTextShadowX'),
+  nodeTextShadowY: document.querySelector('#nodeTextShadowY'),
+  nodeTextShadowBlur: document.querySelector('#nodeTextShadowBlur'),
+  nodeTextShadowFields: document.querySelector('#nodeTextShadowFields'),
+  // [DIY新增-画布形状属性] 形状节点右侧属性输入，与左侧形状生成器使用同一参数定义。
+  nodeShapeProperties: document.querySelector('#nodeShapeProperties'),
+  nodeShapeKind: document.querySelector('#nodeShapeKind'),
+  nodeShapeFill: document.querySelector('#nodeShapeFill'),
+  nodeShapeOpacity: document.querySelector('#nodeShapeOpacity'),
+  nodeShapeOpacityValue: document.querySelector('#nodeShapeOpacityValue'),
+  nodeShapeStrokeEnabled: document.querySelector('#nodeShapeStrokeEnabled'),
+  nodeShapeStrokeFields: document.querySelector('#nodeShapeStrokeFields'),
+  nodeShapeStroke: document.querySelector('#nodeShapeStroke'),
+  nodeShapeStrokeWidth: document.querySelector('#nodeShapeStrokeWidth'),
+  nodeShapeRadiusField: document.querySelector('#nodeShapeRadiusField'),
+  nodeShapeRadius: document.querySelector('#nodeShapeRadius'),
   buttonComponentReferenceField: document.querySelector('#buttonComponentReferenceField'),
   buttonComponentReference: document.querySelector('#buttonComponentReference'),
   disabledConditionField: document.querySelector('#disabledConditionField'),
@@ -281,6 +323,9 @@ let editingButtonNodeId = null;
 let pendingButtonDeleteId = null;
 let editingFontComponentId = null;
 let pendingFontDeleteId = null;
+// [DIY新增-形状贴图编辑删除] 记录形状资源编辑目标与待确认删除目标，不与按钮/字体删除状态混用。
+let editingShapeAssetId = null;
+let pendingShapeDeleteId = null;
 let systemFontReadAttempted = false;
 const buttonImageStates = Object.freeze(['default', 'hover', 'pressed', 'disabled']);
 let boundResources = null;
@@ -317,13 +362,58 @@ function getImageNodeScale(node, axis) {
   return Number.isFinite(value) && value > 0 ? value : 1;
 }
 
+// [DIY修复-形状节点尺寸迁移] 旧版本形状拖拽写入 Scale；首次读取时折算为逻辑宽高并重置 Scale，保留旧项目外观。
+function normalizeShapeNodeDimensions(node) {
+  if (!isShapeNode(node)) return node;
+  const scaleX = getImageNodeScale(node, 'x');
+  const scaleY = getImageNodeScale(node, 'y');
+  if (scaleX !== 1 || scaleY !== 1) {
+    node.width = Math.max(1, Math.round((Number(node.width) || 1) * scaleX));
+    node.height = Math.max(1, Math.round((Number(node.height) || 1) * scaleY));
+    node.scaleX = 1;
+    node.scaleY = 1;
+  }
+  return node;
+}
+
+// [DIY修复-形状节点直接宽高] 形状节点的显示尺寸就是自身 width/height；普通位图仍保留原有 Scale 语义。
 function getNodeDisplaySize(node) {
   if (!node) return { width: 0, height: 0 };
   if (node.type !== '图片') return { width: node.width, height: node.height };
+  if (isShapeNode(node)) {
+    normalizeShapeNodeDimensions(node);
+    return {
+      width: Math.max(1, Number(node.width) || 1),
+      height: Math.max(1, Number(node.height) || 1),
+    };
+  }
   return {
     width: Math.max(1, Number(node.width) * getImageNodeScale(node, 'x')),
     height: Math.max(1, Number(node.height) * getImageNodeScale(node, 'y')),
   };
+}
+
+// [DIY新增-画布形状独立快照] 形状节点保存创建时的定义，后续属性修改只作用于当前画布实例。
+function ensureNodeShapeSnapshot(node) {
+  if (!node || node.type !== '图片') return null;
+  if (node.shapeDefinition) return node.shapeDefinition;
+  const asset = shapeAssetLibrary.get(String(node.ddImage ?? ''));
+  if (!asset) return null;
+  node.shapeDefinition = { ...asset.definition };
+  node.shapePreviewUrl = createShapeNodePreviewSource(node.shapeDefinition);
+  node.aspectRatioLocked = false;
+  return node.shapeDefinition;
+}
+
+// [DIY新增-画布形状独立快照] 使用内联 SVG 数据地址，避免删除/编辑资源模板时破坏已放置的形状实例。
+function createShapeNodePreviewSource(definition) {
+  const normalized = shapeAssetLibrary.normalizeDefinition(definition);
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(shapeAssetLibrary.createSvg(normalized))}`;
+}
+
+// [DIY新增-画布形状识别] 即使来源资源被删除，仍根据节点独立定义识别并保留形状编辑能力。
+function isShapeNode(node) {
+  return Boolean(node?.type === '图片' && (node.shapeDefinition || shapeAssetLibrary.get(String(node.ddImage ?? ''))));
 }
 
 const resourceFolderPaths = Object.freeze({
@@ -435,13 +525,38 @@ function shapeKindLabel(kind) {
   return ({ rect: '矩形', 'rounded-rect': '圆角矩形', ellipse: '圆形 / 椭圆', triangle: '三角形' })[kind] ?? '形状';
 }
 
+// [DIY新增-形状贴图资源操作] 形状资源卡片提供独立编辑/删除按钮，卡片空白区域仍可拖入画布。
 function appendShapeResourceItem(container, asset) {
-  const item = document.createElement('button');
-  item.className = 'asset-item resource-image-item';
-  item.type = 'button';
+  const item = document.createElement('div');
+  item.className = 'asset-item resource-image-item shape-resource-item';
   item.draggable = false;
   item.dataset.resourceId = asset.id;
-  item.innerHTML = `<span class="asset-thumb resource-thumb"><img src="${asset.objectUrl}" alt="" /></span><span><b>${asset.name}</b><small>形状贴图 · ${shapeKindLabel(asset.kind)}</small></span><em>⋮⋮</em>`;
+  const thumbnail = document.createElement('span');
+  thumbnail.className = 'asset-thumb resource-thumb';
+  const image = document.createElement('img');
+  image.src = asset.objectUrl;
+  image.alt = '';
+  thumbnail.append(image);
+  const description = document.createElement('span');
+  description.className = 'shape-resource-description';
+  const title = document.createElement('b');
+  title.textContent = asset.name;
+  const detail = document.createElement('small');
+  detail.textContent = `形状贴图 · ${shapeKindLabel(asset.kind)}`;
+  description.append(title, detail);
+  const actions = document.createElement('span');
+  actions.className = 'shape-resource-actions';
+  const edit = document.createElement('button');
+  edit.type = 'button';
+  edit.dataset.editShapeAsset = asset.id;
+  edit.textContent = '编辑';
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.className = 'is-delete';
+  remove.dataset.deleteShapeAsset = asset.id;
+  remove.textContent = '删除';
+  actions.append(edit, remove);
+  item.append(thumbnail, description, actions);
   container.append(item);
 }
 
@@ -637,36 +752,63 @@ function syncShapeEditorPreview() {
   elements.shapeAssetRadiusField.hidden = definition.kind !== 'rounded-rect';
 }
 
-function openShapeEditorDialog() {
-  elements.shapeAssetName.value = `形状贴图 ${shapeAssetLibrary.list().length + 1}`;
-  elements.shapeAssetKind.value = 'rect';
-  elements.shapeAssetWidth.value = 120;
-  elements.shapeAssetHeight.value = 80;
-  elements.shapeAssetFill.value = '#ffffff';
-  elements.shapeAssetOpacity.value = 100;
-  elements.shapeAssetStrokeEnabled.checked = false;
-  elements.shapeAssetStroke.value = '#111827';
-  elements.shapeAssetStrokeWidth.value = 1;
-  elements.shapeAssetRadius.value = 12;
+// [DIY新增-形状贴图编辑] 新增与编辑共用同一弹窗，编辑时按稳定 ID 回填原参数。
+function openShapeEditorDialog(assetId = null) {
+  const asset = assetId ? shapeAssetLibrary.get(assetId) : null;
+  if (assetId && !asset) return;
+  editingShapeAssetId = asset?.id ?? null;
+  const definition = asset?.definition;
+  elements.shapeAssetName.value = asset?.name ?? `形状贴图 ${shapeAssetLibrary.list().length + 1}`;
+  elements.shapeAssetKind.value = definition?.kind ?? 'rect';
+  elements.shapeAssetWidth.value = definition?.width ?? 120;
+  elements.shapeAssetHeight.value = definition?.height ?? 80;
+  elements.shapeAssetFill.value = definition?.fill ?? '#ffffff';
+  elements.shapeAssetOpacity.value = Math.round((definition?.fillOpacity ?? 1) * 100);
+  elements.shapeAssetStrokeEnabled.checked = Boolean(definition?.strokeEnabled);
+  elements.shapeAssetStroke.value = definition?.stroke ?? '#111827';
+  elements.shapeAssetStrokeWidth.value = definition?.strokeWidth ?? 1;
+  elements.shapeAssetRadius.value = definition?.radius ?? 12;
+  elements.shapeEditorDialog.querySelector('#shapeEditorTitle').textContent = asset ? '编辑形状贴图' : '新增形状贴图';
+  elements.createShapeAsset.textContent = asset ? '保存修改' : '新增形状贴图';
   syncShapeEditorPreview();
   if (!elements.shapeEditorDialog.open) elements.shapeEditorDialog.showModal();
 }
 
+// [DIY新增-形状贴图编辑] 校验名称后新增或更新模板；已放入画布的形状保持自己的配置快照。
 function createShapeAssetFromEditor() {
   if (hasReservedSearchCharacter(elements.shapeAssetName.value)) {
     window.alert(reservedSearchCharacterMessage);
     return;
   }
   const definition = getShapeEditorDefinition();
-  shapeAssetLibrary.add({ name: elements.shapeAssetName.value, ...definition });
-  elements.shapeEditorDialog.close();
-  // 从按钮／子控件选择器进入时，不丢失原先的选择上下文；新增后直接把新形状列出来。
-  if (elements.buttonResourcePickerDialog.open && activeButtonPickerTab === 'shapes') {
-    renderButtonResourcePicker();
+  const input = { name: elements.shapeAssetName.value, ...definition };
+  const savedAsset = editingShapeAssetId
+    ? shapeAssetLibrary.update(editingShapeAssetId, input)
+    : shapeAssetLibrary.add(input);
+  if (!savedAsset) {
+    window.alert('形状贴图已不存在，请重新打开编辑器。');
+    return;
   }
+  editingShapeAssetId = null;
+  elements.shapeEditorDialog.close();
+  // 从按钮／子控件选择器进入时，不丢失原先的选择上下文；保存后同步刷新对应资源列表。
+  if (elements.buttonResourcePickerDialog.open && activeButtonPickerTab === 'shapes') renderButtonResourcePicker();
   if (activeResourceFolder === 'shapes') renderShapeImageFolder();
   else if (activeResourceFolder === 'images') renderImageFolder();
   else if (activeResourceFolder === 'root') renderResourceRoot();
+  else if (assetSearchQuery) renderAssetSearchResults();
+}
+
+// [DIY新增-形状贴图删除] 使用统一删除确认弹窗，删除来源后将画布实例的来源引用清空为 null。
+function requestDeleteShapeAsset(assetId) {
+  const asset = shapeAssetLibrary.get(assetId);
+  if (!asset) return;
+  pendingButtonDeleteId = null;
+  pendingFontDeleteId = null;
+  pendingShapeDeleteId = asset.id;
+  elements.buttonDeleteTitle.textContent = '删除形状贴图？';
+  elements.buttonDeleteMessage.textContent = `确定删除“${asset.name}”吗？画布中已放置的形状会保留独立外观，但控件来源将变为 null。`;
+  if (!elements.buttonDeleteDialog.open) elements.buttonDeleteDialog.showModal();
 }
 
 // [DIY停用-按钮编辑弹窗第一阶段] 保留旧版仅打开蓝色占位弹窗的实现，正式参数编辑器由下方函数接替。
@@ -936,6 +1078,39 @@ function setButtonChildHighlightVisible(visible) {
   elements.buttonChildHighlight.closest('.button-preview-highlight').hidden = !visible;
 }
 
+// [DIY修复-按钮贴图子控件旧数据兼容] 保持旧版本 Scale 子控件当前视觉尺寸，统一换算为显式逻辑宽高。
+function resolveButtonChildImageDimensions(child, naturalWidth, naturalHeight) {
+  const scaleX = Math.max(.01, Number(child?.scaleX) || 1);
+  const scaleY = Math.max(.01, Number(child?.scaleY) || 1);
+  const hasLegacyScale = Math.abs(scaleX - 1) > .0001 || Math.abs(scaleY - 1) > .0001;
+  const width = hasLegacyScale
+    ? naturalWidth * scaleX
+    : (Number(child?.width) > 0 ? Number(child.width) : naturalWidth);
+  const height = hasLegacyScale
+    ? naturalHeight * scaleY
+    : (Number(child?.height) > 0 ? Number(child.height) : naturalHeight);
+  return {
+    width: Math.max(1, Math.round(width)),
+    height: Math.max(1, Math.round(height)),
+  };
+}
+
+// [DIY修复-按钮贴图子控件旧数据兼容] 仅在字段缺失或仍有旧 Scale 时写入迁移结果，避免每次预览重复修改草稿。
+function normalizeButtonChildImageGeometry(child, naturalWidth, naturalHeight) {
+  const dimensions = resolveButtonChildImageDimensions(child, naturalWidth, naturalHeight);
+  const scaleX = Number(child?.scaleX) || 1;
+  const scaleY = Number(child?.scaleY) || 1;
+  if (child.width !== dimensions.width || child.height !== dimensions.height || scaleX !== 1 || scaleY !== 1) {
+    return buttonChildLayerManager.setGeometry(child.id, {
+      width: dimensions.width,
+      height: dimensions.height,
+      scaleX: 1,
+      scaleY: 1,
+    }) ?? { ...child, ...dimensions, scaleX: 1, scaleY: 1 };
+  }
+  return child;
+}
+
 function renderButtonChildImageEditor() {
   const child = getActiveButtonChildImage();
   if (!child) return;
@@ -943,8 +1118,16 @@ function renderButtonChildImageEditor() {
   elements.buttonChildImagePreview.replaceChildren();
   if (child.image?.objectUrl) {
     const image = document.createElement('img');
-    image.src = child.image.objectUrl;
     image.alt = child.image.name;
+    // [DIY修复-按钮贴图旧 Scale 迁移] 图片自然尺寸加载后，将旧 Scale 换算为显式宽高并重置 Scale。
+    image.onload = () => {
+      if (activeButtonChildImageId !== child.id || !image.naturalWidth || !image.naturalHeight) return;
+      const normalized = normalizeButtonChildImageGeometry(child, image.naturalWidth, image.naturalHeight);
+      elements.buttonChildWidth.value = String(normalized.width);
+      elements.buttonChildHeight.value = String(normalized.height);
+      renderButtonLivePreview();
+    };
+    image.src = child.image.objectUrl;
     elements.buttonChildImagePreview.append(image);
     elements.buttonChildImageFileName.textContent = child.image.name;
     elements.buttonChildImageFileName.title = child.image.name;
@@ -957,8 +1140,8 @@ function renderButtonChildImageEditor() {
   elements.buttonChildDisabledOnly.checked = Boolean(child.disabledOnly);
   elements.buttonChildX.value = String(child.x ?? 0);
   elements.buttonChildY.value = String(child.y ?? 0);
-  elements.buttonChildScaleX.value = String(child.scaleX ?? 1);
-  elements.buttonChildScaleY.value = String(child.scaleY ?? 1);
+  elements.buttonChildWidth.value = String(child.width ?? '');
+  elements.buttonChildHeight.value = String(child.height ?? '');
   renderButtonLivePreview();
 }
 
@@ -1066,8 +1249,8 @@ function updateButtonChildGeometryFromInputs(changedField = null) {
   updateButtonChildGeometry(child, {
     x: elements.buttonChildX,
     y: elements.buttonChildY,
-    scaleX: elements.buttonChildScaleX,
-    scaleY: elements.buttonChildScaleY,
+    width: elements.buttonChildWidth,
+    height: elements.buttonChildHeight,
     lockAspect: elements.buttonChildLockAspect,
   }, changedField);
 }
@@ -1121,36 +1304,49 @@ function fitButtonChildTextToRect(child) {
 }
 
 function updateButtonChildGeometry(child, fields, changedField = null) {
-  let scaleX = Number(fields.scaleX.value);
-  let scaleY = Number(fields.scaleY.value);
-  if (!Number.isFinite(scaleX) || scaleX <= 0) scaleX = child.scaleX ?? 1;
-  if (!Number.isFinite(scaleY) || scaleY <= 0) scaleY = child.scaleY ?? 1;
-  // 默认锁定比例；用户取消勾选后才允许横纵方向独立缩放。
+  let width = Number(fields.width.value);
+  let height = Number(fields.height.value);
+  if (!Number.isFinite(width) || width <= 0) width = Number(child.width) || 0;
+  if (!Number.isFinite(height) || height <= 0) height = Number(child.height) || 0;
+  // [DIY修复-按钮贴图未加载保护] 图片自然尺寸尚未就绪时，只保存 X/Y，不能把旧 Scale 提前重置成 1×1。
+  if (!(width > 0 && height > 0)) {
+    const positionOnly = buttonChildLayerManager.setGeometry(child.id, {
+      x: fields.x.value,
+      y: fields.y.value,
+    });
+    if (positionOnly) {
+      fields.x.value = String(positionOnly.x);
+      fields.y.value = String(positionOnly.y);
+    }
+    renderButtonLivePreview();
+    return;
+  }
+  // [DIY修复-按钮贴图子控件尺寸联动] 等比锁只联动宽高数值，不再修改 ScaleX/ScaleY。
   if (fields.lockAspect.checked) {
-    if (changedField === 'scaleX') {
-      const ratio = (child.scaleY ?? 1) / Math.max(.01, child.scaleX ?? 1);
-      scaleY = Math.round(scaleX * ratio * 100) / 100;
-      fields.scaleY.value = String(scaleY);
-    } else if (changedField === 'scaleY') {
-      const ratio = (child.scaleX ?? 1) / Math.max(.01, child.scaleY ?? 1);
-      scaleX = Math.round(scaleY * ratio * 100) / 100;
-      fields.scaleX.value = String(scaleX);
+    if (changedField === 'width') {
+      const ratio = Math.max(1, Number(child.height) || height) / Math.max(1, Number(child.width) || width);
+      height = Math.max(1, Math.round(width * ratio));
+      fields.height.value = String(height);
+    } else if (changedField === 'height') {
+      const ratio = Math.max(1, Number(child.width) || width) / Math.max(1, Number(child.height) || height);
+      width = Math.max(1, Math.round(height * ratio));
+      fields.width.value = String(width);
     }
   }
   const updated = buttonChildLayerManager.setGeometry(child.id, {
     x: fields.x.value,
     y: fields.y.value,
-    scaleX,
-    scaleY,
+    width,
+    height,
+    scaleX: 1,
+    scaleY: 1,
   });
   if (!updated) return;
-  // 输入值必须回读管理器归一化后的 Scale，避免属性框与实际变换精度不一致。
-  if (child.type === '贴图') {
-    fields.x.value = String(updated.x);
-    fields.y.value = String(updated.y);
-    fields.scaleX.value = String(updated.scaleX);
-    fields.scaleY.value = String(updated.scaleY);
-  }
+  // [DIY修复-按钮贴图子控件宽高回读] 属性框回读管理器保存后的逻辑尺寸。
+  fields.x.value = String(updated.x);
+  fields.y.value = String(updated.y);
+  fields.width.value = String(updated.width ?? width);
+  fields.height.value = String(updated.height ?? height);
   renderButtonLivePreview();
 }
 
@@ -1166,10 +1362,10 @@ function beginButtonChildCanvasDrag(event) {
   const child = buttonChildLayerManager.list().find((layer) => layer.id === childId && !layer.locked);
   if (!child) return;
   const resizeHandle = event.target.closest('[data-button-child-text-resize-handle], [data-button-child-image-resize-handle]');
-  // 旧限制：child.type === '文字' || child.image?.source === 'shapes'；现在所有图片都使用 Scale 控制柄。
+  // [DIY修复-按钮贴图子控件宽高控制柄] 所有贴图子控件使用 width/height 控制柄；文字继续使用文本框宽高。
   const canResize = Boolean(resizeHandle) && (child.type === '文字' || child.type === '贴图');
   const image = child.type === '贴图' ? previewNode.firstElementChild : null;
-  // 不能用尚未加载图片的零尺寸或占位尺寸计算缩放。
+  // 不能用尚未加载图片的零尺寸或占位尺寸计算子贴图宽高。
   if (canResize && image && !(image.naturalWidth > 0 && image.naturalHeight > 0)) return;
   buttonChildCanvasDrag = {
     childId: child.id,
@@ -1184,12 +1380,10 @@ function beginButtonChildCanvasDrag(event) {
     childType: child.type,
     startWidth: Number(child.width ?? previewNode.offsetWidth ?? 180),
     startHeight: Number(child.height ?? previewNode.offsetHeight ?? 64),
-    // 每次拖动都基于按下时的快照计算，避免累计误差和重绘后节点替换的影响。
+    // [DIY修复-按钮贴图拖拽尺寸快照] 拖动以当前实际逻辑宽高为基准，不再用图片 Scale 作为尺寸数据。
     imageTransform: image ? {
-      naturalWidth: image.naturalWidth,
-      naturalHeight: image.naturalHeight,
-      scaleX: Number(child.scaleX ?? 1),
-      scaleY: Number(child.scaleY ?? 1),
+      width: Number(child.width ?? previewNode.offsetWidth ?? image.naturalWidth),
+      height: Number(child.height ?? previewNode.offsetHeight ?? image.naturalHeight),
       lockAspect: elements.buttonChildLockAspect.checked,
     } : null,
   };
@@ -1212,13 +1406,13 @@ function moveButtonChildCanvasDrag(event) {
   let width = dragging.startWidth;
   let height = dragging.startHeight;
   if (dragging.mode === 'resize' && dragging.childType === '贴图') {
-    // 鼠标屏幕位移只反算预览节点的 CSS 比例一次，不再除以子图层当前 Scale。
-    const imageScale = resizeButtonChildImageScale(dragging.imageTransform, dragging.handle,
+    // [DIY修复-按钮贴图拖拽直接宽高] 控制点按鼠标位移更新 width/height；ScaleX/ScaleY 只用于旧数据迁移。
+    const imageGeometry = resizeButtonChildImageGeometry(dragging.imageTransform, dragging.handle,
       (event.clientX - dragging.startClientX) / (scaleX > 0 ? scaleX : 1),
       (event.clientY - dragging.startClientY) / (scaleY > 0 ? scaleY : 1));
     x = dragging.startX;
     y = dragging.startY;
-    buttonChildLayerManager.setGeometry(dragging.childId, imageScale);
+    buttonChildLayerManager.setGeometry(dragging.childId, { ...imageGeometry, scaleX: 1, scaleY: 1 });
     renderButtonLivePreview();
   } else if (dragging.mode === 'resize') {
     // 原文字矩形调整与排版分支保持不变；图片不再进入此分支。
@@ -1250,11 +1444,11 @@ function moveButtonChildCanvasDrag(event) {
   if (dragging.childId === activeButtonChildImageId) {
     elements.buttonChildX.value = String(x);
     elements.buttonChildY.value = String(y);
-    // 控制柄和输入框共用管理器保存后的 Scale 数据。
+    // [DIY修复-按钮贴图拖拽属性同步] 控制柄与输入框共用管理器保存后的 width/height。
     const next = buttonChildLayerManager.list().find((layer) => layer.id === dragging.childId);
     if (next) {
-      elements.buttonChildScaleX.value = String(next.scaleX);
-      elements.buttonChildScaleY.value = String(next.scaleY);
+      elements.buttonChildWidth.value = String(next.width ?? width);
+      elements.buttonChildHeight.value = String(next.height ?? height);
     }
   }
   if (dragging.childId === activeButtonChildTextId) {
@@ -1520,19 +1714,20 @@ function renderButtonLiveChildren(highlightedChildId, layerRenderOrder = getButt
       */
       if (layer.type === '贴图') {
         const image = node.firstElementChild;
-        // 图片与控制柄必须共享明确的本地矩形，不能让绝对定位外框自行收缩计算。
-        // 加载完成只更新当前节点的尺寸，不回写草稿，更不重建整幅预览。
+        // [DIY修复-按钮编辑器贴图尺寸] 图片子控件以 width/height 定义本地矩形，不再通过 transform Scale 绘制。
         node.style.visibility = 'hidden';
         image.onload = () => {
           if (!image.naturalWidth || !image.naturalHeight) return;
-          node.style.width = `${image.naturalWidth}px`;
-          node.style.height = `${image.naturalHeight}px`;
+          const normalized = normalizeButtonChildImageGeometry(layer, image.naturalWidth, image.naturalHeight);
+          node.style.width = `${normalized.width}px`;
+          node.style.height = `${normalized.height}px`;
           node.style.removeProperty('visibility');
         };
         if (image.complete) image.onload();
       }
       node.style.transformOrigin = 'top left';
-      node.style.transform = `scale(${layer.scaleX ?? 1}, ${layer.scaleY ?? 1})`;
+      // [DIY修复-按钮编辑器贴图尺寸] 文字子控件仍保留其原有变换语义；贴图由显式宽高控制。
+      node.style.transform = layer.type === '贴图' ? 'none' : `scale(${layer.scaleX ?? 1}, ${layer.scaleY ?? 1})`;
       if (layer.type === '文字' && layer.id === activeButtonChildTextId && !elements.buttonChildTextEditor.hidden) {
         ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'].forEach((handle) => {
           const resizeHandle = document.createElement('i');
@@ -1542,7 +1737,7 @@ function renderButtonLiveChildren(highlightedChildId, layerRenderOrder = getButt
           node.append(resizeHandle);
         });
       }
-      // 旧条件包含 layer.image?.source === 'shapes'，普通图片同样需要八个 Scale 控制柄。
+      // [DIY修复-按钮贴图子控件八向尺寸控制柄] 普通贴图与形状贴图统一使用八个宽高控制柄。
       if (layer.type === '贴图' && layer.id === activeButtonChildImageId && !elements.buttonChildImageEditor.hidden) {
         ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'].forEach((handle) => {
           const resizeHandle = document.createElement('i');
@@ -1894,20 +2089,52 @@ function requestDeleteButtonComponent(componentId) {
   if (!component) return;
   pendingButtonDeleteId = component.id;
   pendingFontDeleteId = null;
+  pendingShapeDeleteId = null;
   elements.buttonDeleteTitle.textContent = '删除按钮控件？';
   elements.buttonDeleteMessage.textContent = `确定删除“${component.name}”吗？删除后将无法继续编辑此按钮控件。`;
   if (!elements.buttonDeleteDialog.open) elements.buttonDeleteDialog.showModal();
 }
 
 function confirmDeleteButtonComponent() {
-  if (!pendingButtonDeleteId && !pendingFontDeleteId) return;
-  if (pendingButtonDeleteId) buttonComponentLibrary.remove(pendingButtonDeleteId);
-  if (pendingFontDeleteId) fontComponentLibrary.remove(pendingFontDeleteId);
+  if (!pendingButtonDeleteId && !pendingFontDeleteId && !pendingShapeDeleteId) return;
+  if (pendingButtonDeleteId) {
+    const deletedId = pendingButtonDeleteId;
+    buttonComponentLibrary.remove(deletedId);
+    // [DIY修正-来源失效清空] 按钮模板删除后，画布节点继续保留独立快照，但来源 ID 变为 null。
+    sceneState.nodes.forEach((node) => {
+      if (node.type === '按钮' && node.componentId === deletedId) node.componentId = null;
+    });
+  }
+  if (pendingFontDeleteId) {
+    const deletedId = pendingFontDeleteId;
+    fontComponentLibrary.remove(deletedId);
+    // [DIY修正-来源失效清空] 字体模板删除后，画布文字继续保留独立样式快照，但来源 ID 变为 null。
+    sceneState.nodes.forEach((node) => {
+      if (node.type === '文字' && node.fontComponentId === deletedId) node.fontComponentId = null;
+    });
+  }
+  if (pendingShapeDeleteId) {
+    const deletedId = pendingShapeDeleteId;
+    const asset = shapeAssetLibrary.get(deletedId);
+    // [DIY修正-来源失效清空] 先为画布实例补齐独立形状快照，再删除资源并清空来源引用。
+    sceneState.nodes.forEach((node) => {
+      if (node.type !== '图片' || node.ddImage !== deletedId) return;
+      if (!node.shapeDefinition && asset) node.shapeDefinition = { ...asset.definition };
+      if (node.shapeDefinition && !node.shapePreviewUrl) node.shapePreviewUrl = createShapeNodePreviewSource(node.shapeDefinition);
+      node.ddImage = null;
+      node.aspectRatioLocked = false;
+    });
+    shapeAssetLibrary.remove(deletedId);
+  }
   pendingButtonDeleteId = null;
   pendingFontDeleteId = null;
+  pendingShapeDeleteId = null;
   elements.buttonDeleteDialog.close();
   if (activeResourceFolder === 'button') renderButtonFolder();
   if (activeResourceFolder === 'text') renderTextFolder();
+  if (activeResourceFolder === 'shapes') renderShapeImageFolder();
+  if (elements.buttonResourcePickerDialog.open && activeButtonPickerTab === 'shapes') renderButtonResourcePicker();
+  if (assetSearchQuery) renderAssetSearchResults();
   renderSceneNodes();
   selectNode(activeNodeId);
 }
@@ -2050,14 +2277,68 @@ function appendCustomFontOption(font, { select = true } = {}) {
   textComponentPreview.render();
 }
 
+// [DIY新增-文字节点属性面板] 为右侧属性栏维护独立字体选项，避免改动左侧文字控件模板的编辑状态。
+function replaceNodeTextFontOptions(families) {
+  const selected = elements.nodeTextFontFamily.value;
+  const currentNode = activeNodeId ? getNode(activeNodeId) : null;
+  const currentStyle = currentNode?.type === '文字' ? getFontNodeComponent(currentNode)?.style : null;
+  elements.nodeTextFontFamily.replaceChildren();
+  families.forEach((entry) => {
+    const family = typeof entry === 'string' ? entry : entry.family;
+    const option = document.createElement('option');
+    option.value = family;
+    option.textContent = typeof entry === 'string' ? family : entry.label;
+    elements.nodeTextFontFamily.append(option);
+  });
+  customFontLibrary.list().forEach((font) => {
+    const option = document.createElement('option');
+    option.value = font.family;
+    option.textContent = `自定义 · ${font.name}`;
+    option.dataset.fontResourceId = font.id;
+    elements.nodeTextFontFamily.append(option);
+  });
+  const preferred = selected || currentStyle?.family || 'Microsoft YaHei';
+  if (![...elements.nodeTextFontFamily.options].some((option) => option.value === preferred)) {
+    const option = document.createElement('option');
+    option.value = preferred;
+    option.textContent = preferred;
+    option.dataset.fontResourceId = currentStyle?.fontResourceId ?? '';
+    elements.nodeTextFontFamily.append(option);
+  }
+  elements.nodeTextFontFamily.value = preferred;
+  if (currentStyle) ensureNodeTextFontOption(currentStyle);
+}
+
+// [DIY新增-文字节点属性面板] 将本次导入的自定义字体加入右侧文字属性栏。
+function appendNodeTextCustomFontOption(font, { select = true } = {}) {
+  let option = [...elements.nodeTextFontFamily.options].find((entry) => entry.value === font.family);
+  if (!option) {
+    option = document.createElement('option');
+    option.value = font.family;
+    elements.nodeTextFontFamily.append(option);
+  }
+  option.textContent = `自定义 · ${font.name}`;
+  option.dataset.fontResourceId = font.id;
+  if (select) elements.nodeTextFontFamily.value = font.family;
+}
+
 async function loadCustomFontFile(file, target = 'text') {
-  const trigger = target === 'button-child' ? elements.buttonChildLoadCustomFont : elements.loadCustomFont;
+  const trigger = target === 'button-child'
+    ? elements.buttonChildLoadCustomFont
+    : (target === 'node-text' ? elements.nodeTextLoadCustomFont : elements.loadCustomFont);
   trigger.disabled = true;
   trigger.textContent = '加载中…';
   try {
     const font = await customFontLibrary.addFile(file);
     if (!font) return;
-    appendCustomFontOption(font, { select: target === 'text' });
+    if (target === 'node-text') {
+      // [DIY新增-文字节点属性面板] 自定义字体仍进入共享字体库，使文字控件和按钮子文字也能复用。
+      appendCustomFontOption(font, { select: false });
+      appendNodeTextCustomFontOption(font);
+      updateSelectedFontNodeFromProperties({ restoreInvalidValues: true });
+    } else {
+      appendCustomFontOption(font, { select: target === 'text' });
+    }
     if (target === 'button-child') {
       syncButtonChildTextFontOptions(font.family);
       updateButtonChildTextDefinition();
@@ -2073,15 +2354,19 @@ async function loadCustomFontFile(file, target = 'text') {
 }
 
 async function loadSystemFontFamilies(target = 'text') {
-  const trigger = target === 'button-child' ? elements.buttonChildReadSystemFonts : elements.readSystemFonts;
+  const trigger = target === 'button-child'
+    ? elements.buttonChildReadSystemFonts
+    : (target === 'node-text' ? elements.nodeTextReadSystemFonts : elements.readSystemFonts);
   trigger.disabled = true;
   trigger.textContent = '读取中…';
   const { families, source } = await readSystemFontFamilies();
-  replaceFontFamilyOptions(families);
+  if (target === 'node-text') replaceNodeTextFontOptions(families);
+  else replaceFontFamilyOptions(families);
   trigger.textContent = source === 'system' ? `系统字体 ${families.length}` : '常见字体列表';
   trigger.title = source === 'system' ? '已读取浏览器允许访问的系统字体' : '浏览器未授予系统字体访问权限，正在显示常见字体';
   trigger.disabled = false;
-  systemFontReadAttempted = true;
+  // [DIY新增-文字节点属性面板] 右侧节点字体列表独立维护，不提前标记文字控件弹窗的系统字体列表已读取。
+  if (target !== 'node-text') systemFontReadAttempted = true;
 }
 
 function setTextEditorValues(component) {
@@ -2203,6 +2488,7 @@ function requestDeleteFontComponent(componentId) {
   if (!component) return;
   pendingButtonDeleteId = null;
   pendingFontDeleteId = component.id;
+  pendingShapeDeleteId = null;
   elements.buttonDeleteTitle.textContent = '删除字体控件？';
   elements.buttonDeleteMessage.textContent = `确定删除“${component.name}”吗？删除后将无法继续编辑此字体控件。画布中已拖入的文字节点会保留自己的独立配置。`;
   if (!elements.buttonDeleteDialog.open) elements.buttonDeleteDialog.showModal();
@@ -2247,7 +2533,7 @@ function renderResourceRoot() {
 
 function renderSceneNodes() {
   elements.sceneCards.innerHTML = sceneState.nodes.map((node) => `
-    <button class="scene-card ${node.type === '图片' ? 'scene-image-node' : ''} ${node.type === '图片' && shapeAssetLibrary.get(String(node.ddImage)) ? 'scene-shape-node' : ''} ${node.type === '按钮' ? 'scene-button-node' : ''} ${node.type === '文字' ? 'scene-font-node' : ''} ${node.locked ? 'is-locked' : ''} ${isNodeVisibleInEditor(node) ? '' : 'is-condition-false'}" type="button" aria-label="${node.name}${node.locked ? '（已锁定）' : ''}${isNodeVisibleInEditor(node) ? '' : '（不可见）'}" data-node-id="${node.id}" style="z-index:${sceneState.getLayerIndex(node.id) + 1};left:${node.x / 8}%;top:${node.y / 6}%;width:${getNodeDisplaySize(node).width / 8}%;height:${getNodeDisplaySize(node).height / 6}%;">
+    <button class="scene-card ${node.type === '图片' ? 'scene-image-node' : ''} ${isShapeNode(node) ? 'scene-shape-node' : ''} ${node.type === '按钮' ? 'scene-button-node' : ''} ${node.type === '文字' ? 'scene-font-node' : ''} ${node.locked ? 'is-locked' : ''} ${isNodeVisibleInEditor(node) ? '' : 'is-condition-false'}" type="button" aria-label="${node.name}${node.locked ? '（已锁定）' : ''}${isNodeVisibleInEditor(node) ? '' : '（不可见）'}" data-node-id="${node.id}" style="z-index:${sceneState.getLayerIndex(node.id) + 1};left:${node.x / 8}%;top:${node.y / 6}%;width:${getNodeDisplaySize(node).width / 8}%;height:${getNodeDisplaySize(node).height / 6}%;">
       ${isNodeVisibleInEditor(node) ? renderNodeArtwork(node) : ''}
     </button>
   `).join('');
@@ -2262,7 +2548,7 @@ function renderSceneNodes() {
 function syncFontResizeHandles() {
   elements.sceneCards.querySelectorAll('[data-font-resize-handle], [data-shape-resize-handle]').forEach((handle) => handle.remove());
   const node = activeNodeId ? getNode(activeNodeId) : null;
-  const isShape = Boolean(node && node.type === '图片' && shapeAssetLibrary.get(String(node.ddImage)));
+  const isShape = isShapeNode(node);
   if (!node || (node.type !== '文字' && !isShape)) return;
 
   const card = elements.sceneCards.querySelector(`[data-node-id="${node.id}"]`);
@@ -2424,8 +2710,11 @@ function renderButtonNodeArtwork(node) {
     const y = Number.isFinite(Number(layer.y)) ? Math.round(Number(layer.y)) : 0;
     const scaleX = Math.max(.01, Number.isFinite(Number(layer.scaleX)) ? Number(layer.scaleX) : 1);
     const scaleY = Math.max(.01, Number.isFinite(Number(layer.scaleY)) ? Number(layer.scaleY) : 1);
+    const childWidth = Number(layer.width) > 0 ? Number(layer.width) : '';
+    const childHeight = Number(layer.height) > 0 ? Number(layer.height) : '';
     if (layer.type === '贴图' && layer.image?.objectUrl) {
-      return `<img class="scene-button-layer scene-button-child-image" data-button-child-scale-x="${scaleX}" data-button-child-scale-y="${scaleY}" style="z-index:${zIndex};left:${(x / baseWidth) * 100}%;top:${(y / baseHeight) * 100}%" src="${escapeHtml(layer.image.objectUrl)}" alt="" />`;
+      // [DIY修复-按钮场景子贴图尺寸] 场景预览优先使用显式宽高；旧组件仍保留 Scale 兼容数据。
+      return `<img class="scene-button-layer scene-button-child-image" data-button-child-width="${childWidth}" data-button-child-height="${childHeight}" data-button-child-scale-x="${scaleX}" data-button-child-scale-y="${scaleY}" style="z-index:${zIndex};left:${(x / baseWidth) * 100}%;top:${(y / baseHeight) * 100}%" src="${escapeHtml(layer.image.objectUrl)}" alt="" />`;
     }
     if (layer.type === '文字' && layer.text) {
       const style = layer.style ?? {};
@@ -2475,8 +2764,14 @@ function syncSceneButtonChildGeometry() {
         if (!image.naturalWidth || !image.naturalHeight) return;
         const scaleX = Math.max(.01, Number(image.dataset.buttonChildScaleX) || 1);
         const scaleY = Math.max(.01, Number(image.dataset.buttonChildScaleY) || 1);
-        image.style.width = `${(image.naturalWidth * scaleX / baseWidth) * 100}%`;
-        image.style.height = `${(image.naturalHeight * scaleY / baseHeight) * 100}%`;
+        const hasLegacyScale = Math.abs(scaleX - 1) > .0001 || Math.abs(scaleY - 1) > .0001;
+        const explicitWidth = Number(image.dataset.buttonChildWidth);
+        const explicitHeight = Number(image.dataset.buttonChildHeight);
+        // [DIY修复-按钮场景子贴图尺寸] 旧 Scale 数据仅作为回退换算；新数据按 width/height 绘制。
+        const logicalWidth = hasLegacyScale ? image.naturalWidth * scaleX : (explicitWidth > 0 ? explicitWidth : image.naturalWidth);
+        const logicalHeight = hasLegacyScale ? image.naturalHeight * scaleY : (explicitHeight > 0 ? explicitHeight : image.naturalHeight);
+        image.style.width = `${(logicalWidth / baseWidth) * 100}%`;
+        image.style.height = `${(logicalHeight / baseHeight) * 100}%`;
       };
       if (image.complete) applySize();
       else image.addEventListener('load', applySize, { once: true });
@@ -2553,12 +2848,13 @@ function syncFontNodeTextLayout() {
       }
     }
 
+    // [DIY修正-文字字号与布局框分离] 文字实际大小只由 component.style.size 决定；宽高仅定义布局/对齐区域。
     const originalSize = Math.max(1, Number(component.style.size) || 1);
     text.style.fontSize = `${originalSize}px`;
+    /*
+    // [DIY停用-文字布局自动缩小字号] 旧逻辑会因文本框宽高不足而动态缩小字号，与字号属性职责冲突。
     const fits = () => text.scrollWidth <= text.clientWidth + 1 && text.scrollHeight <= text.clientHeight + 1;
     if (fits()) return;
-
-    // 二分搜索一个可完整显示的字号；只改当前画布 DOM，不会写回字体控件的字号数据。
     let lower = 1;
     let upper = originalSize;
     for (let index = 0; index < 10; index += 1) {
@@ -2568,6 +2864,7 @@ function syncFontNodeTextLayout() {
       else upper = middle;
     }
     text.style.fontSize = `${Math.max(1, lower).toFixed(2)}px`;
+    */
   });
 }
 
@@ -2576,6 +2873,13 @@ function renderNodeArtwork(node) {
     return renderButtonNodeArtwork(node);
   }
   if (node.type === '文字') return renderFontNodeArtwork(node);
+  if (isShapeNode(node)) {
+    const definition = ensureNodeShapeSnapshot(node);
+    if (definition) {
+      node.shapePreviewUrl ||= createShapeNodePreviewSource(definition);
+      return `<img class="scene-image" src="${node.shapePreviewUrl}" alt="${node.name}" />`;
+    }
+  }
   if (node.type === '图片' && node.previewUrl) {
     return `<img class="scene-image" src="${node.previewUrl}" alt="${node.name}" />`;
   }
@@ -2590,6 +2894,8 @@ function renderNodeArtwork(node) {
 
 async function refreshSceneDDImages() {
   if (!boundResources) return;
+  // [DIY新增-控件来源失效检测] 重新绑定 resources.xml 后，及时清空已不存在的原生贴图来源。
+  sceneState.nodes.forEach(normalizeNodeSourceReference);
 
   await Promise.all(sceneState.nodes.map(async (node) => {
     if (node.type !== '图片') return;
@@ -2606,6 +2912,7 @@ async function refreshSceneDDImages() {
     }
   }));
   renderSceneNodes();
+  if (activeNodeId) selectNode(activeNodeId);
 }
 
 function setPreviewMessage(message) {
@@ -2655,11 +2962,29 @@ async function renderDDImagePreview(node) {
       preview.style.fontSize = `${component.style.size}px`;
       preview.style.fontWeight = component.style.weight;
       preview.style.fontStyle = component.style.italic ? 'italic' : 'normal';
+      // [DIY新增-文字节点属性面板] 右侧文字预览同步显示节点的水平与垂直对齐设置。
+      preview.style.textAlign = component.style.align ?? 'center';
+      preview.style.alignContent = component.style.verticalAlign === 'start' ? 'start' : (component.style.verticalAlign === 'end' ? 'end' : 'center');
       preview.style.color = component.style.color;
       preview.style.webkitTextStroke = '0 transparent';
       preview.style.textShadow = getFontTextEffects(component.style);
     }
     elements.ddImagePreview.replaceChildren(preview);
+    return;
+  }
+
+  // [DIY新增-形状节点预览] 形状节点显示独立 SVG 快照；来源删除后仍可预览与编辑。
+  if (isShapeNode(node)) {
+    const definition = ensureNodeShapeSnapshot(node);
+    const sourceAsset = node.ddImage ? shapeAssetLibrary.get(String(node.ddImage)) : null;
+    elements.ddImageName.textContent = sourceAsset?.name ?? node.name;
+    elements.ddImageInfo.textContent = sourceAsset
+      ? `形状贴图 · ${shapeKindLabel(definition.kind)}`
+      : '形状贴图 · 来源已删除，保留独立实例';
+    const image = new Image();
+    image.src = node.shapePreviewUrl || createShapeNodePreviewSource(definition);
+    image.alt = node.name;
+    elements.ddImagePreview.replaceChildren(image);
     return;
   }
 
@@ -2701,6 +3026,7 @@ async function renderDDImagePreview(node) {
   elements.ddImageInfo.textContent = `${catalogEntry.name} · ${preview.resource.folder}/${preview.resource.path}`;
 }
 
+/* [DIY停用-按钮来源定位旧版] 旧逻辑只显示按钮模板来源，文字和图片节点没有来源显示。
 function syncButtonNodeProperties(node) {
   const isButton = node?.type === '按钮';
   elements.buttonComponentReferenceField.hidden = !isButton;
@@ -2716,22 +3042,302 @@ function syncButtonNodeProperties(node) {
   elements.buttonComponentReference.title = component ? `定位到“${component.name}”` : '未找到按钮控件';
   syncDisabledCondition(node);
 }
+*/
 
+/* [DIY停用-按钮来源定位旧版] 旧入口仅能定位按钮控件；现由通用来源入口统一处理按钮、文字与贴图。
 function revealSelectedButtonComponent() {
   const node = activeNodeId ? getNode(activeNodeId) : null;
   if (!node || node.type !== '按钮') return;
   const component = buttonComponentLibrary.get(node.componentId);
   if (!component) return;
-  // 先切回控件页，再以组件 ID 精确锁定显示结果；输入框仍显示名字，方便用户确认来源。
   variablePanelController.showControlsPanel();
   pinnedButtonComponentId = component.id;
   assetSearchQuery = `"${component.name}"`;
   elements.assetSearch.value = assetSearchQuery;
   renderButtonFolder();
 }
+*/
+
+// [DIY新增-通用控件来源] 从节点的资源引用或独立快照解析来源名称，并判断左侧资源项是否仍可定位。
+function getNodeSourceDescriptor(node) {
+  if (!node) return null;
+  if (node.type === '按钮') {
+    const component = node.componentId ? buttonComponentLibrary.get(node.componentId) : null;
+    return {
+      kind: 'button',
+      id: component?.id ?? null,
+      label: component?.name ?? 'null',
+      canReveal: Boolean(component),
+      title: component ? `定位到按钮控件“${component.name}”` : '来源按钮控件已删除；来源引用为 null，当前节点仍保留独立配置',
+    };
+  }
+  if (node.type === '文字') {
+    const component = node.fontComponentId ? fontComponentLibrary.get(node.fontComponentId) : null;
+    return {
+      kind: 'text',
+      id: component?.id ?? null,
+      label: component?.name ?? 'null',
+      canReveal: Boolean(component),
+      title: component ? `定位到文字控件“${component.name}”` : '来源文字控件已删除；来源引用为 null，当前节点仍保留独立配置',
+    };
+  }
+  if (node.type === '图片') {
+    const resourceId = String(node.ddImage ?? '');
+    if (isShapeNode(node)) {
+      const shapeAsset = resourceId ? shapeAssetLibrary.get(resourceId) : null;
+      return {
+        kind: 'shape',
+        id: shapeAsset?.id ?? null,
+        label: shapeAsset?.name ?? 'null',
+        canReveal: Boolean(shapeAsset),
+        title: shapeAsset ? `定位到形状贴图“${shapeAsset.name}”` : '来源形状贴图已删除；来源引用为 null，当前节点保留独立形状配置',
+      };
+    }
+    if (!resourceId) {
+      return { kind: 'unknown-image', id: null, label: 'null', canReveal: false, title: '贴图来源已删除，来源引用为 null' };
+    }
+    const customAsset = customAssetLibrary.get(resourceId);
+    if (customAsset) {
+      return { kind: 'custom', id: customAsset.id, label: customAsset.name, canReveal: true, title: `定位到自定义贴图“${customAsset.name}”` };
+    }
+    const catalogEntry = findDDImage(resourceId);
+    if (catalogEntry) {
+      const resourceExists = Boolean(boundResources?.manifest.get(catalogEntry.name));
+      return {
+        kind: 'native',
+        id: catalogEntry.name,
+        label: catalogEntry.name,
+        canReveal: resourceExists,
+        title: resourceExists ? `定位到原生贴图“${catalogEntry.name}”` : '原生贴图来源已识别；请先绑定 resources.xml 与 images 文件夹',
+      };
+    }
+    return {
+      kind: 'unknown-image',
+      id: resourceId,
+      label: resourceId || '未知贴图来源',
+      canReveal: false,
+      title: '无法定位该贴图来源',
+    };
+  }
+  return null;
+}
+
+// [DIY新增-控件来源失效检测] 来源资源不存在时清空稳定 ID；节点独立快照与当前外观继续保留。
+function normalizeNodeSourceReference(node) {
+  if (!node) return;
+  if (node.type === '按钮' && node.componentId && !buttonComponentLibrary.get(node.componentId)) node.componentId = null;
+  if (node.type === '文字' && node.fontComponentId && !fontComponentLibrary.get(node.fontComponentId)) node.fontComponentId = null;
+  if (node.type !== '图片') return;
+  const resourceId = String(node.ddImage ?? '');
+  if (!resourceId) return;
+  if (resourceId.startsWith('shape:')) {
+    if (!shapeAssetLibrary.get(resourceId)) node.ddImage = null;
+    return;
+  }
+  if (resourceId.startsWith('custom:')) {
+    if (!customAssetLibrary.get(resourceId)) node.ddImage = null;
+    return;
+  }
+  const catalogEntry = findDDImage(resourceId);
+  if (!catalogEntry || (boundResources && !boundResources.manifest.get(catalogEntry.name))) node.ddImage = null;
+}
+
+// [DIY新增-通用控件来源] 统一更新来源字段；按钮保留禁用条件，文字与贴图不显示按钮专属条件。
+function syncNodeSourceProperties(node) {
+  const isButton = node?.type === '按钮';
+  const source = getNodeSourceDescriptor(node);
+  const canShowSource = Boolean(source);
+  elements.buttonComponentReferenceField.hidden = !canShowSource;
+  elements.buttonComponentReference.disabled = !source?.canReveal;
+  elements.buttonComponentReference.textContent = source?.label ?? '';
+  elements.buttonComponentReference.title = source?.title ?? '定位到来源控件';
+  elements.buttonComponentReference.setAttribute('aria-label', source ? `定位到来源控件：${source.label}` : '定位到来源控件');
+  elements.disabledConditionField.hidden = !isButton;
+  if (isButton) syncDisabledCondition(node);
+  else syncDisabledCondition(null);
+}
+
+// [DIY新增-通用控件来源] 定位来源资源项并在左侧列表中短暂高亮，便于从节点返回原始控件。
+function focusNodeSourceResource(selector, dataKey, sourceId) {
+  const item = [...elements.assetList.querySelectorAll(selector)].find((entry) => entry.dataset[dataKey] === String(sourceId));
+  if (!item) return false;
+  item.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  item.classList.remove('is-source-highlight');
+  void item.offsetWidth;
+  item.classList.add('is-source-highlight');
+  return true;
+}
+
+// [DIY新增-通用控件来源] 按节点类型切换左侧资源目录，并使用稳定 ID 精确定位来源项。
+function revealSelectedNodeSource() {
+  const node = activeNodeId ? getNode(activeNodeId) : null;
+  const source = getNodeSourceDescriptor(node);
+  if (!source?.canReveal) return;
+  variablePanelController.showControlsPanel();
+  if (source.kind === 'button') {
+    pinnedButtonComponentId = source.id;
+    renderButtonFolder();
+    focusNodeSourceResource('[data-button-component-id]', 'buttonComponentId', source.id);
+    return;
+  }
+  clearAssetSearch();
+  if (source.kind === 'text') {
+    renderTextFolder();
+    focusNodeSourceResource('[data-font-component-id]', 'fontComponentId', source.id);
+    return;
+  }
+  if (source.kind === 'custom') {
+    renderCustomImageFolder();
+    focusNodeSourceResource('[data-resource-id]', 'resourceId', source.id);
+    return;
+  }
+  if (source.kind === 'shape') {
+    renderShapeImageFolder();
+    focusNodeSourceResource('[data-resource-id]', 'resourceId', source.id);
+    return;
+  }
+  if (source.kind === 'native') {
+    renderNativeImageFolder();
+    focusNodeSourceResource('[data-resource-id]', 'resourceId', source.id);
+  }
+}
+
+// [DIY新增-文字节点属性面板] 确保画布文字节点持有自己的可编辑快照，不回写左侧字体控件模板。
+function ensureNodeFontSnapshot(node) {
+  if (!node || node.type !== '文字') return null;
+  if (node.fontComponent) return node.fontComponent;
+  const component = fontComponentLibrary.get(node.fontComponentId);
+  if (!component) return null;
+  node.fontComponent = structuredClone(component);
+  return node.fontComponent;
+}
+
+// [DIY新增-文字节点属性面板] 保证当前节点使用的字体（含自定义字体）始终能在属性下拉框中显示。
+function ensureNodeTextFontOption(style = {}) {
+  const family = String(style.family || 'Microsoft YaHei');
+  let option = [...elements.nodeTextFontFamily.options].find((entry) => entry.value === family);
+  if (!option) {
+    option = document.createElement('option');
+    option.value = family;
+    const customFont = style.fontResourceId ? customFontLibrary.get(style.fontResourceId) : null;
+    option.textContent = customFont ? `自定义 · ${customFont.name}` : family;
+    elements.nodeTextFontFamily.append(option);
+  }
+  option.dataset.fontResourceId = style.fontResourceId ?? option.dataset.fontResourceId ?? '';
+  elements.nodeTextFontFamily.value = family;
+  return option;
+}
+
+// [DIY新增-文字节点属性面板] 选择文字节点时，从该节点快照回填右侧属性，不读取或覆盖全局模板。
+function syncNodeTextProperties(node) {
+  const isTextNode = node?.type === '文字';
+  elements.nodeTextProperties.hidden = !isTextNode;
+  if (!isTextNode) return;
+  const component = ensureNodeFontSnapshot(node);
+  if (!component) return;
+  const style = component.style ?? {};
+  elements.nodeTextContent.value = component.text ?? '';
+  ensureNodeTextFontOption(style);
+  elements.nodeTextFontSize.value = style.size ?? 36;
+  elements.nodeTextFontWeight.value = String(style.weight ?? '700');
+  elements.nodeTextFontItalic.checked = Boolean(style.italic);
+  elements.nodeTextAlign.value = ['left', 'center', 'right'].includes(style.align) ? style.align : 'center';
+  elements.nodeTextVerticalAlign.value = ['start', 'center', 'end'].includes(style.verticalAlign) ? style.verticalAlign : 'center';
+  elements.nodeTextColor.value = style.color ?? '#ffffff';
+  elements.nodeTextStrokeEnabled.checked = Boolean(style.strokeEnabled);
+  elements.nodeTextStrokeColor.value = style.strokeColor ?? '#111827';
+  elements.nodeTextStrokeWidth.value = style.strokeWidth ?? 2;
+  elements.nodeTextStrokeFields.hidden = !style.strokeEnabled;
+  elements.nodeTextShadowEnabled.checked = Boolean(style.shadowEnabled);
+  elements.nodeTextShadowColor.value = style.shadowColor ?? '#000000';
+  elements.nodeTextShadowX.value = style.shadowX ?? 2;
+  elements.nodeTextShadowY.value = style.shadowY ?? 2;
+  elements.nodeTextShadowBlur.value = style.shadowBlur ?? 0;
+  elements.nodeTextShadowFields.hidden = !style.shadowEnabled;
+}
+
+// [DIY新增-文字节点属性面板] 读取右侧数值并限制在文字控件原有编辑范围内，保留输入过程中的临时空值。
+function readNodeTextNumber(input, fallback, { minimum = 0, maximum = Number.POSITIVE_INFINITY, integer = false } = {}) {
+  const raw = String(input?.value ?? '').trim();
+  if (!raw) return fallback;
+  const numeric = Number(raw);
+  if (!Number.isFinite(numeric)) return fallback;
+  const bounded = Math.min(maximum, Math.max(minimum, numeric));
+  return integer ? Math.round(bounded) : bounded;
+}
+
+// [DIY新增-文字节点属性面板] 实时写回选中文字节点的独立快照，并同步重绘画布与右侧预览。
+function updateSelectedFontNodeFromProperties({ restoreInvalidValues = false } = {}) {
+  const node = activeNodeId ? getNode(activeNodeId) : null;
+  if (!node || node.type !== '文字') return;
+  const component = ensureNodeFontSnapshot(node);
+  if (!component) return;
+  const previousStyle = component.style ?? {};
+  const selectedFont = elements.nodeTextFontFamily.selectedOptions[0];
+  const nextStyle = {
+    ...previousStyle,
+    family: elements.nodeTextFontFamily.value || previousStyle.family || 'Microsoft YaHei',
+    fontResourceId: selectedFont?.dataset.fontResourceId || null,
+    size: readNodeTextNumber(elements.nodeTextFontSize, Number(previousStyle.size) || 36, { minimum: 1, maximum: 240, integer: true }),
+    weight: elements.nodeTextFontWeight.value || previousStyle.weight || '700',
+    italic: elements.nodeTextFontItalic.checked,
+    align: elements.nodeTextAlign.value || 'center',
+    verticalAlign: elements.nodeTextVerticalAlign.value || 'center',
+    color: elements.nodeTextColor.value || previousStyle.color || '#ffffff',
+    strokeEnabled: elements.nodeTextStrokeEnabled.checked,
+    strokeColor: elements.nodeTextStrokeColor.value || previousStyle.strokeColor || '#111827',
+    strokeWidth: readNodeTextNumber(elements.nodeTextStrokeWidth, Number(previousStyle.strokeWidth) || 0, { minimum: 0, maximum: 32, integer: true }),
+    shadowEnabled: elements.nodeTextShadowEnabled.checked,
+    shadowColor: elements.nodeTextShadowColor.value || previousStyle.shadowColor || '#000000',
+    shadowX: readNodeTextNumber(elements.nodeTextShadowX, Number(previousStyle.shadowX) || 0, { minimum: -80, maximum: 80 }),
+    shadowY: readNodeTextNumber(elements.nodeTextShadowY, Number(previousStyle.shadowY) || 0, { minimum: -80, maximum: 80 }),
+    shadowBlur: readNodeTextNumber(elements.nodeTextShadowBlur, Number(previousStyle.shadowBlur) || 0, { minimum: 0, maximum: 80 }),
+  };
+  node.fontComponent = {
+    ...component,
+    text: elements.nodeTextContent.value,
+    style: nextStyle,
+  };
+  elements.nodeTextStrokeFields.hidden = !nextStyle.strokeEnabled;
+  elements.nodeTextShadowFields.hidden = !nextStyle.shadowEnabled;
+  renderSceneNodes();
+  const displaySize = getNodeDisplaySize(node);
+  elements.nodeWidth.value = displaySize.width;
+  elements.nodeHeight.value = displaySize.height;
+  elements.statusCoordinate.textContent = `${node.x}, ${node.y}`;
+  if (restoreInvalidValues) syncNodeTextProperties(node);
+  void renderDDImagePreview(node);
+}
+
+// [DIY新增-文字节点布局尺寸] 文字节点的宽高是文本布局框，用于对齐与居中，不作为字号或缩放值。
+function syncNodeGeometryLabels(node) {
+  const isTextNode = node?.type === '文字';
+  elements.nodeGeometryHeading.textContent = isTextNode ? '位置与文字布局' : '位置与尺寸';
+  elements.nodeWidthLabel.textContent = isTextNode ? '文本框宽度' : '宽';
+  elements.nodeHeightLabel.textContent = isTextNode ? '文本框高度' : '高';
+  elements.nodeTextGeometryHint.hidden = !isTextNode;
+}
+
+// [DIY新增-文字布局位置调整] 文本框布局分组在文字节点时移至“文字内容”与“字体”之间；其他节点恢复原来几何属性位置，沿用同一组 DOM 与数据绑定。
+function placeNodeGeometryProperties(node) {
+  const geometryGroup = elements.nodeGeometryProperties;
+  const renderGroup = elements.nodeRenderProperties;
+  const textFields = elements.nodeTextContent?.closest('.text-component-properties');
+  const fontGroup = elements.nodeTextFontFamily?.closest('.text-property-group');
+  if (node?.type === '文字' && textFields && fontGroup) {
+    if (geometryGroup.parentElement !== textFields || geometryGroup.nextElementSibling !== fontGroup) {
+      textFields.insertBefore(geometryGroup, fontGroup);
+    }
+  } else if (renderGroup?.parentElement &&
+    (geometryGroup.parentElement !== renderGroup.parentElement || geometryGroup.nextElementSibling !== renderGroup)) {
+    renderGroup.parentElement.insertBefore(geometryGroup, renderGroup);
+  }
+}
 
 function syncNodePropertySections(node) {
   const hasNode = Boolean(node);
+  // [DIY新增-文字布局位置调整] 仅调整同一几何分组的显示位置，不复制输入框或更改宽高含义。
+  placeNodeGeometryProperties(node);
   // 没有选中节点时，属性栏只保留“未选中节点”摘要，避免空输入框造成误导。
   elements.nodeBasicProperties.hidden = !hasNode;
   elements.nodeGeometryProperties.hidden = !hasNode;
@@ -2740,11 +3346,62 @@ function syncNodePropertySections(node) {
   elements.nodeGeometryProperties.classList.toggle('is-button-node', buttonCannotResize);
   elements.nodeWidthField.hidden = buttonCannotResize;
   elements.nodeHeightField.hidden = buttonCannotResize;
-  // 按钮的来源已在基础区精确定位，贴图也由左侧资源区拖入确定；当前仅文字保留渲染预览。
+  // [DIY新增-形状节点属性] 形状使用独立宽高缩放，属性栏不显示普通图片的等比锁定开关。
+  const shapeNode = isShapeNode(node);
+  elements.nodeShapeProperties.hidden = !shapeNode;
+  // [DIY新增-文字节点布局尺寸] 文字节点宽高只调整布局框；形状可独立调整 X/Y 两个缩放轴。
+  syncNodeGeometryLabels(node);
+  elements.imageAspectToggle.hidden = node?.type !== '图片' || shapeNode;
+  // 按钮、文字、图片均显示各自来源；文字属性在右侧直接编辑，不打开独立弹窗。
   const showExtendedProperties = hasNode && node.type === '文字';
-  elements.nodeRenderProperties.hidden = !showExtendedProperties;
+  // [DIY调整-隐藏文字节点冗余渲染预览] 文字已在上方属性区直接编辑，字体控件来源与预览不再重复占用属性面板；保留旧 DOM 与预览逻辑以兼容现有调用。
+  elements.nodeRenderProperties.hidden = true;
+  elements.nodeTextProperties.hidden = !showExtendedProperties;
   // 点击动作是画布按钮自身的属性，文字控件暂不提供交互入口。
   elements.nodeInteractionProperties.hidden = node?.type !== '按钮';
+}
+
+// [DIY新增-画布形状属性] 选择形状节点时回填生成形状使用的同一组参数；不适用项直接隐藏。
+function syncNodeShapeProperties(node) {
+  const definition = ensureNodeShapeSnapshot(node);
+  elements.nodeShapeProperties.hidden = !definition;
+  if (!definition) return;
+  elements.nodeShapeKind.value = definition.kind;
+  elements.nodeShapeFill.value = definition.fill;
+  elements.nodeShapeOpacity.value = Math.round(definition.fillOpacity * 100);
+  elements.nodeShapeOpacityValue.textContent = `${Math.round(definition.fillOpacity * 100)}%`;
+  elements.nodeShapeStrokeEnabled.checked = Boolean(definition.strokeEnabled);
+  elements.nodeShapeStroke.value = definition.stroke || '#111827';
+  elements.nodeShapeStrokeWidth.value = definition.strokeWidth ?? 1;
+  elements.nodeShapeStrokeFields.hidden = !definition.strokeEnabled;
+  elements.nodeShapeRadius.value = definition.radius ?? 12;
+  elements.nodeShapeRadiusField.hidden = definition.kind !== 'rounded-rect';
+}
+
+// [DIY新增-画布形状属性] 只更新当前 Scene 形状实例的定义，不回写左侧形状资源模板或其他实例。
+function updateSelectedShapeNodeFromProperties({ restoreInvalidValues = false } = {}) {
+  const node = activeNodeId ? getNode(activeNodeId) : null;
+  if (!node || !isShapeNode(node)) return;
+  const previous = ensureNodeShapeSnapshot(node);
+  if (!previous) return;
+  const strokeWidth = readSceneGeometryInput(elements.nodeShapeStrokeWidth, { minimum: 0 });
+  const radius = readSceneGeometryInput(elements.nodeShapeRadius, { minimum: 0 });
+  const next = shapeAssetLibrary.normalizeDefinition({
+    ...previous,
+    kind: elements.nodeShapeKind.value,
+    fill: elements.nodeShapeFill.value,
+    fillOpacity: Number(elements.nodeShapeOpacity.value) / 100,
+    strokeEnabled: elements.nodeShapeStrokeEnabled.checked,
+    stroke: elements.nodeShapeStroke.value,
+    strokeWidth: strokeWidth ?? previous.strokeWidth ?? 1,
+    radius: radius ?? previous.radius ?? 12,
+  });
+  // 描边关闭时仍保存上次宽度；绘制函数只在启用描边时应用它。
+  node.shapeDefinition = { ...next, strokeWidth: strokeWidth ?? previous.strokeWidth ?? 1 };
+  node.shapePreviewUrl = createShapeNodePreviewSource(node.shapeDefinition);
+  renderSceneNodes();
+  selectNode(node.id);
+  if (restoreInvalidValues) syncNodeShapeProperties(node);
 }
 
 function syncNodeLockToggle(node) {
@@ -2761,6 +3418,9 @@ function syncSelectedButtonEdit(node) {
   const isButton = node?.type === '按钮';
   elements.editSelectedButton.hidden = !isButton;
   elements.editSelectedButton.disabled = !isButton;
+  // [DIY修正-隐藏编辑入口但保留锁定按钮位置] 隐藏状态下编辑按钮只保留不可见占位，不参与键盘/辅助技术操作。
+  elements.editSelectedButton.setAttribute('aria-hidden', String(!isButton));
+  elements.editSelectedButton.tabIndex = isButton ? 0 : -1;
 }
 
 function getNodeVisibleCondition(node) {
@@ -2789,19 +3449,24 @@ function syncVisibleCondition(node) {
   const expression = getNodeVisibleCondition(node);
   const mode = expression === 'true' || expression === 'false' ? expression : 'condition';
   elements.visibleConditionMode.value = mode;
-  elements.visibleConditionMode.disabled = !node;
-  elements.openConditionEditor.hidden = mode !== 'condition';
-  elements.openConditionEditor.disabled = !node;
+  // [DIY停用-无节点条件控件禁用] elements.visibleConditionMode.disabled = !node; elements.openConditionEditor.disabled = !node;
+  // [DIY调整-无节点条件项显隐] 无节点时由属性分组整体隐藏，不给无关控件保留 disabled 状态。
+  elements.visibleConditionMode.disabled = false;
+  elements.openConditionEditor.hidden = !node || mode !== 'condition';
+  elements.openConditionEditor.disabled = false;
   if (mode === 'condition') elements.openConditionEditor.textContent = `ƒx ${expression}`;
 }
 
 function syncDisabledCondition(node) {
   const expression = getNodeDisabledCondition(node);
   const mode = expression === 'true' || expression === 'false' ? expression : 'condition';
+  const isButton = node?.type === '按钮';
   elements.disabledConditionMode.value = mode;
-  elements.disabledConditionMode.disabled = node?.type !== '按钮';
-  elements.openDisabledConditionEditor.hidden = mode !== 'condition';
-  elements.openDisabledConditionEditor.disabled = node?.type !== '按钮';
+  // [DIY停用-禁用条件对非按钮置灰] elements.disabledConditionMode.disabled = node?.type !== '按钮'; elements.openDisabledConditionEditor.disabled = node?.type !== '按钮';
+  // [DIY调整-禁用条件仅属于按钮] 非按钮节点直接隐藏整个条件字段，不用 disabled 控件占位。
+  elements.disabledConditionMode.disabled = false;
+  elements.openDisabledConditionEditor.hidden = !isButton || mode !== 'condition';
+  elements.openDisabledConditionEditor.disabled = false;
   if (mode === 'condition') elements.openDisabledConditionEditor.textContent = `ƒx ${expression}`;
 }
 
@@ -2841,13 +3506,18 @@ function selectNode(nodeId) {
     elements.imageAspectRatioLocked.checked = true;
     syncVisibleCondition(null);
     syncNodePropertySections(null);
+    syncNodeTextProperties(null);
+    syncNodeShapeProperties(null);
     syncNodeLockToggle(null);
     syncSelectedButtonEdit(null);
-    syncButtonNodeProperties(null);
+    syncNodeSourceProperties(null);
     elements.statusCoordinate.textContent = '—';
     void renderDDImagePreview(null);
     return;
   }
+  // [DIY新增-控件来源失效检测] 每次选中节点时校验来源 ID；缺失资源统一清空为 null。
+  normalizeNodeSourceReference(node);
+  ensureNodeShapeSnapshot(node);
   activeNodeId = node.id;
   document.querySelectorAll('[data-node-id]').forEach((element) => {
     element.classList.toggle('is-selected', element.dataset.nodeId === node.id);
@@ -2863,13 +3533,15 @@ function selectNode(nodeId) {
   elements.nodeWidth.value = displaySize.width;
   elements.nodeHeight.value = displaySize.height;
   elements.actionValue.value = node.action === 'null' ? '' : (node.action ?? '');
-  elements.imageAspectToggle.hidden = node.type !== '图片';
-  elements.imageAspectRatioLocked.checked = node.aspectRatioLocked !== false;
+  elements.imageAspectToggle.hidden = node.type !== '图片' || isShapeNode(node);
+  elements.imageAspectRatioLocked.checked = !isShapeNode(node) && node.aspectRatioLocked !== false;
   syncVisibleCondition(node);
   syncNodePropertySections(node);
+  syncNodeTextProperties(node);
+  syncNodeShapeProperties(node);
   syncNodeLockToggle(node);
   syncSelectedButtonEdit(node);
-  syncButtonNodeProperties(node);
+  syncNodeSourceProperties(node);
   elements.statusCoordinate.textContent = `${node.x}, ${node.y}`;
   void renderDDImagePreview(node);
 }
@@ -3005,7 +3677,16 @@ function insertDroppedImage({ resourceId, point, previewUrl, dimensions, customA
     width: dimensions.width,
     height: dimensions.height,
   });
-  node.previewUrl = previewUrl;
+  const shapeAsset = shapeAssetLibrary.get(String(resourceId));
+  if (shapeAsset) {
+    // [DIY新增-画布形状独立快照] 形状实例保留独立 SVG 定义和非等比缩放能力，不依赖资源模板 URL 生命周期。
+    node.shapeDefinition = { ...shapeAsset.definition };
+    node.shapePreviewUrl = createShapeNodePreviewSource(node.shapeDefinition);
+    node.previewUrl = null;
+    node.aspectRatioLocked = false;
+  } else {
+    node.previewUrl = previewUrl;
+  }
   renderSceneNodes();
   selectNode(node.id);
 }
@@ -3345,7 +4026,7 @@ function moveCanvasNode(event) {
 function moveFontResize(event) {
   if (!fontResize || fontResize.pointerId !== event.pointerId) return;
   const node = getNode(fontResize.nodeId);
-  const isShape = Boolean(node && node.type === '图片' && shapeAssetLibrary.get(String(node.ddImage)));
+  const isShape = isShapeNode(node);
   if (!node || (node.type !== '文字' && !isShape)) return;
 
   const point = pointerToScene(event);
@@ -3357,9 +4038,8 @@ function moveFontResize(event) {
   let bottom = fontResize.startY + fontResize.startHeight;
   const handle = fontResize.handle;
 
+  /* [DIY停用-形状缩放固定左上角旧逻辑] 旧实现把西/北控制点误当成修改右/下边界，控制点不会跟随鼠标移动。
   if (isShape) {
-    // 形状不是字体显示矩形：无论从哪一侧调整，节点左上角保持不动，
-    // 仅修改其自身宽高，避免用户看到“缩放时居中位置也被改掉”。
     if (handle.includes('w')) right -= deltaX;
     if (handle.includes('e')) right += deltaX;
     if (handle.includes('n')) bottom -= deltaY;
@@ -3370,18 +4050,22 @@ function moveFontResize(event) {
     if (handle.includes('n')) top += deltaY;
     if (handle.includes('s')) bottom += deltaY;
   }
+  */
+  // [DIY修复-形状八方向缩放] 八个控制点统一以对侧边缘为锚点；左右只改变宽度，上下只改变高度，角点同时改变两轴。
+  if (handle.includes('w')) left += deltaX;
+  if (handle.includes('e')) right += deltaX;
+  if (handle.includes('n')) top += deltaY;
+  if (handle.includes('s')) bottom += deltaY;
 
   // 保留最小可见编辑范围；坐标仍允许超出 800×600，画布负责裁剪。
   const minWidth = isShape ? 1 : 20;
   const minHeight = isShape ? 1 : 20;
   if (right - left < minWidth) {
-    if (isShape) right = left + minWidth;
-    else if (handle.includes('w')) left = right - minWidth;
+    if (handle.includes('w')) left = right - minWidth;
     else right = left + minWidth;
   }
   if (bottom - top < minHeight) {
-    if (isShape) bottom = top + minHeight;
-    else if (handle.includes('n')) top = bottom - minHeight;
+    if (handle.includes('n')) top = bottom - minHeight;
     else bottom = top + minHeight;
   }
 
@@ -3389,9 +4073,12 @@ function moveFontResize(event) {
   node.y = top;
   const displayWidth = Math.round(right - left);
   const displayHeight = Math.round(bottom - top);
+  // [DIY修复-主画布形状直接改宽高] 形状拖拽只写逻辑 width/height，不再写入 Scale，避免 SVG 先缩放再采样。
   if (isShape) {
-    node.scaleX = displayWidth / Math.max(1, Number(node.width) || 1);
-    node.scaleY = displayHeight / Math.max(1, Number(node.height) || 1);
+    node.width = displayWidth;
+    node.height = displayHeight;
+    node.scaleX = 1;
+    node.scaleY = 1;
   } else {
     node.width = displayWidth;
     node.height = displayHeight;
@@ -3435,21 +4122,33 @@ function updateSelectedNodeGeometryFromInputs(changedField, { restoreInvalidValu
   const displayed = getNodeDisplaySize(node);
   let changed = (next.x !== null && node.x !== next.x) || (next.y !== null && node.y !== next.y);
   if (node.type === '图片') {
-    const baseWidth = Math.max(1, Number(node.width) || 1);
-    const baseHeight = Math.max(1, Number(node.height) || 1);
-    const aspectRatioLocked = node.aspectRatioLocked !== false;
-    if (changedField === 'width' && next.width !== null && displayed.width !== next.width) {
-      const scale = next.width / baseWidth;
-      node.scaleX = scale;
-      if (aspectRatioLocked) node.scaleY = scale;
-      else node.scaleY = getImageNodeScale(node, 'y');
-      changed = true;
-    } else if (changedField === 'height' && next.height !== null && displayed.height !== next.height) {
-      const scale = next.height / baseHeight;
-      node.scaleY = scale;
-      if (aspectRatioLocked) node.scaleX = scale;
-      else node.scaleX = getImageNodeScale(node, 'x');
-      changed = true;
+    const shapeNode = isShapeNode(node);
+    if (shapeNode) {
+      // [DIY修复-形状属性直接宽高] 形状宽高输入直接更新原始逻辑尺寸，并清除历史 Scale。
+      if (changedField === 'width' && next.width !== null && displayed.width !== next.width) {
+        node.width = next.width;
+        changed = true;
+      } else if (changedField === 'height' && next.height !== null && displayed.height !== next.height) {
+        node.height = next.height;
+        changed = true;
+      }
+      node.scaleX = 1;
+      node.scaleY = 1;
+    } else {
+      const baseWidth = Math.max(1, Number(node.width) || 1);
+      const baseHeight = Math.max(1, Number(node.height) || 1);
+      const aspectRatioLocked = node.aspectRatioLocked !== false;
+      if (changedField === 'width' && next.width !== null && displayed.width !== next.width) {
+        const scale = next.width / baseWidth;
+        node.scaleX = scale;
+        if (aspectRatioLocked) node.scaleY = scale;
+        changed = true;
+      } else if (changedField === 'height' && next.height !== null && displayed.height !== next.height) {
+        const scale = next.height / baseHeight;
+        node.scaleY = scale;
+        if (aspectRatioLocked) node.scaleX = scale;
+        changed = true;
+      }
     }
   } else if (node.type !== '按钮') {
     changed ||= (next.width !== null && node.width !== next.width) || (next.height !== null && node.height !== next.height);
@@ -3458,6 +4157,11 @@ function updateSelectedNodeGeometryFromInputs(changedField, { restoreInvalidValu
     if (restoreInvalidValues) selectNode(node.id);
     return;
   }
+  // [DIY修正-文字节点布局尺寸] 用户直接输入文本框宽高后，将其标记为手动布局，避免自动测量覆盖。
+  if (node.type === '文字' && (
+    (changedField === 'width' && next.width !== null)
+    || (changedField === 'height' && next.height !== null)
+  )) manuallyResizedFontNodes.add(node);
   // 锁定只限制画布直接操作；属性栏仍可精确调整位置与允许调整尺寸的节点。
   if (next.x !== null) node.x = next.x;
   if (next.y !== null) node.y = next.y;
@@ -3515,6 +4219,10 @@ function attachEvents() {
       elements.customImageInput.click();
     }
     if (event.target.closest('[data-create-shape-asset]')) openShapeEditorDialog();
+    const editShapeAsset = event.target.closest('[data-edit-shape-asset]');
+    if (editShapeAsset) openShapeEditorDialog(editShapeAsset.dataset.editShapeAsset);
+    const deleteShapeAsset = event.target.closest('[data-delete-shape-asset]');
+    if (deleteShapeAsset) requestDeleteShapeAsset(deleteShapeAsset.dataset.deleteShapeAsset);
     if (event.target.closest('[data-close-shape-editor]')) elements.shapeEditorDialog.close();
     if (event.target.closest('[data-close-condition-editor]')) elements.conditionEditorDialog.close();
     if (event.target.closest('[data-import-button-picker-custom-image]')) {
@@ -3636,6 +4344,18 @@ function attachEvents() {
     elements.customFontInput.value = '';
     elements.customFontInput.click();
   });
+  // [DIY新增-文字节点属性面板] 文字节点直接在属性栏加载字体，不打开左侧模板编辑弹窗。
+  elements.nodeTextLoadCustomFont.addEventListener('click', () => {
+    const selectedNode = activeNodeId ? getNode(activeNodeId) : null;
+    if (!selectedNode || selectedNode.type !== '文字') return;
+    pendingCustomFontTarget = 'node-text';
+    elements.customFontInput.value = '';
+    elements.customFontInput.click();
+  });
+  // [DIY新增-文字节点属性面板] 系统字体列表写入文字节点专用下拉框。
+  elements.nodeTextReadSystemFonts.addEventListener('click', () => {
+    void loadSystemFontFamilies('node-text');
+  });
   elements.buttonChildReadSystemFonts.addEventListener('click', () => {
     if (systemFontReadAttempted) {
       const child = getActiveButtonChildText();
@@ -3674,6 +4394,41 @@ function attachEvents() {
     input.addEventListener('input', () => textComponentPreview.render());
     input.addEventListener('change', () => textComponentPreview.render());
   });
+  // [DIY新增-文字节点属性面板] 右侧文字属性的输入和选择实时更新当前节点，不修改左侧文字控件库。
+  [
+    elements.nodeTextContent,
+    elements.nodeTextFontFamily,
+    elements.nodeTextFontSize,
+    elements.nodeTextFontWeight,
+    elements.nodeTextFontItalic,
+    elements.nodeTextAlign,
+    elements.nodeTextVerticalAlign,
+    elements.nodeTextColor,
+    elements.nodeTextStrokeEnabled,
+    elements.nodeTextStrokeColor,
+    elements.nodeTextStrokeWidth,
+    elements.nodeTextShadowEnabled,
+    elements.nodeTextShadowColor,
+    elements.nodeTextShadowX,
+    elements.nodeTextShadowY,
+    elements.nodeTextShadowBlur,
+  ].forEach((input) => {
+    input.addEventListener('input', () => updateSelectedFontNodeFromProperties());
+    input.addEventListener('change', () => updateSelectedFontNodeFromProperties({ restoreInvalidValues: true }));
+  });
+  // [DIY新增-画布形状属性] 形状属性实时写回当前节点独立定义；不适用字段由 syncNodeShapeProperties 隐藏。
+  [
+    elements.nodeShapeKind,
+    elements.nodeShapeFill,
+    elements.nodeShapeOpacity,
+    elements.nodeShapeStrokeEnabled,
+    elements.nodeShapeStroke,
+    elements.nodeShapeStrokeWidth,
+    elements.nodeShapeRadius,
+  ].forEach((input) => {
+    input.addEventListener('input', () => updateSelectedShapeNodeFromProperties());
+    input.addEventListener('change', () => updateSelectedShapeNodeFromProperties({ restoreInvalidValues: true }));
+  });
   elements.assetSearch.addEventListener('input', () => {
     pinnedButtonComponentId = null;
     assetSearchQuery = elements.assetSearch.value.trim();
@@ -3694,6 +4449,11 @@ function attachEvents() {
   elements.buttonDeleteDialog.addEventListener('close', () => {
     pendingButtonDeleteId = null;
     pendingFontDeleteId = null;
+    pendingShapeDeleteId = null;
+  });
+  // [DIY新增-形状贴图编辑] 取消编辑时清除编辑目标，避免下次新增误更新旧资源。
+  elements.shapeEditorDialog.addEventListener('close', () => {
+    editingShapeAssetId = null;
   });
 
   // [DIY新增-按钮控件创建] 创建后进入左侧按钮资源目录；不触发画布节点创建。
@@ -3710,11 +4470,12 @@ function attachEvents() {
     if (buttonChildLayerManager.setDisabledOnly(activeButtonChildTextId, elements.buttonChildTextDisabledOnly.checked)) renderButtonChildTextEditor();
   });
   elements.buttonChildHighlight.addEventListener('change', renderButtonLivePreview);
+  // [DIY修复-按钮贴图子控件宽高属性] 图片子控件属性输入直接写入逻辑宽高。
   [
     [elements.buttonChildX, 'x'],
     [elements.buttonChildY, 'y'],
-    [elements.buttonChildScaleX, 'scaleX'],
-    [elements.buttonChildScaleY, 'scaleY'],
+    [elements.buttonChildWidth, 'width'],
+    [elements.buttonChildHeight, 'height'],
   ].forEach(([input, field]) => {
     input.addEventListener('input', () => updateButtonChildGeometryFromInputs(field));
     input.addEventListener('change', () => updateButtonChildGeometryFromInputs(field));
@@ -3821,7 +4582,8 @@ function attachEvents() {
   });
 
   elements.editSelectedButton.addEventListener('click', openSelectedButtonEditor);
-  elements.buttonComponentReference.addEventListener('click', revealSelectedButtonComponent);
+  // [DIY新增-通用控件来源] 点击来源字段时跳转到当前节点对应的按钮、文字或贴图资源。
+  elements.buttonComponentReference.addEventListener('click', revealSelectedNodeSource);
 
   elements.nodeLockToggle.addEventListener('click', () => {
     const node = getNode(activeNodeId);
@@ -3914,7 +4676,7 @@ function attachEvents() {
   elements.assetList.addEventListener('pointerdown', (event) => {
     // 资源卡片整体可拖入画布，但编辑／删除必须保留普通点击行为。
     // 文字控件此前遗漏在此，导致按下操作被误判为资源拖拽并吞掉点击。
-    if (event.target.closest('[data-edit-button-component], [data-delete-button-component], [data-edit-font-component], [data-delete-font-component]')) return;
+    if (event.target.closest('[data-edit-button-component], [data-delete-button-component], [data-edit-font-component], [data-delete-font-component], [data-edit-shape-asset], [data-delete-shape-asset]')) return;
     const resourceItem = event.target.closest('[data-resource-id], [data-button-component-id], [data-font-component-id]');
     if (!resourceItem || event.button !== 0) return;
     resourceDrag = {
@@ -3961,7 +4723,7 @@ function attachEvents() {
     if (!node || node.locked) return;
     const point = pointerToScene(event);
     const resizeHandle = event.target.closest('[data-font-resize-handle], [data-shape-resize-handle]');
-    const isShape = Boolean(node?.type === '图片' && shapeAssetLibrary.get(String(node.ddImage)));
+    const isShape = isShapeNode(node);
     if (resizeHandle && (node?.type === '文字' || isShape)) {
       if (node.type === '文字') manuallyResizedFontNodes.add(node);
       fontResize = {

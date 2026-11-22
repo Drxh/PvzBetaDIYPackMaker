@@ -632,6 +632,19 @@ body.light .button-editor-info-card { border-color: #d5dff0; background: #eff4fc
 .button-resource-description small { margin-top: 3px; color: var(--muted); font-size: 9px; }
 .button-resource-main em { color: var(--accent-bright); font-size: 9px; font-style: normal; }
 .button-resource-actions { display: flex; flex: 0 0 auto; gap: 5px; }.button-resource-actions button { min-height: 25px; padding: 0 7px; border: 1px solid var(--line-bright); border-radius: 5px; color: var(--text); background: var(--surface-3); font-size: 9px; }.button-resource-actions .is-delete { border-color: color-mix(in srgb, #d5747b 46%, var(--line)); color: #e8a4aa; background: color-mix(in srgb, #7f3d46 22%, var(--surface-3)); }.button-resource-actions button:hover { border-color: var(--accent); }.button-resource-actions .is-delete:hover { border-color: #db7a82; color: #ffd9dc; }
+/* [DIY新增-形状贴图编辑删除入口] 形状资源卡片使用与按钮/字体资源一致的编辑、删除按钮样式。 */
+.shape-resource-item { min-width: 0; }
+.shape-resource-description { display: block; flex: 1 1 auto; min-width: 0; overflow: hidden; }
+.shape-resource-description b, .shape-resource-description small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shape-resource-actions { display: flex; flex: 0 0 auto; gap: 5px; margin-left: auto; }
+.shape-resource-actions button { min-height: 25px; padding: 0 7px; border: 1px solid var(--line-bright); border-radius: 5px; color: var(--text); background: var(--surface-3); font-size: 9px; }
+.shape-resource-actions button:hover { border-color: var(--accent); }
+.shape-resource-actions .is-delete { border-color: color-mix(in srgb, #d5747b 46%, var(--line)); color: #e8a4aa; background: color-mix(in srgb, #7f3d46 22%, var(--surface-3)); }
+.shape-resource-actions .is-delete:hover { border-color: #db7a82; color: #ffd9dc; }
+.asset-list.icon-view .shape-resource-item { position: relative; }
+.asset-list.icon-view .shape-resource-item .shape-resource-actions { position: absolute; right: 4px; bottom: 3px; left: 4px; justify-content: center; gap: 3px; }
+.asset-list.icon-view .shape-resource-item .shape-resource-actions button { min-height: 18px; padding: 0 5px; font-size: 8px; }
+.asset-list.icon-view .shape-resource-item .shape-resource-description { align-self: start; }
 .button-resource-state-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding-left: 52px; }
 .button-resource-state { display: flex; align-items: center; justify-content: space-between; gap: 3px; padding: 3px 4px; border-radius: 4px; background: var(--surface-3); }
 .button-resource-state small { overflow: hidden; color: var(--muted); font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
@@ -704,6 +717,13 @@ body.light .layer-folder-row { background: #f0f4fa; }
 
 /* 形状贴图是资源制作流程，创建后作为普通贴图出现在左侧资源区。 */
 .shape-editor-dialog { width: min(720px, calc(100vw - 36px)); max-width: none; padding: 0; overflow: hidden; border: 1px solid var(--line-bright); border-radius: 12px; color: var(--text); background: var(--surface-1); box-shadow: 0 24px 70px rgba(0, 0, 0, .55); }.shape-editor-dialog::backdrop { background: rgba(5, 8, 14, .72); backdrop-filter: blur(4px); }.shape-editor-shell { display: grid; max-height: min(620px, calc(100dvh - 36px)); grid-template-rows: auto minmax(0, 1fr) auto; }.shape-editor-header, .shape-editor-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 17px; border-bottom: 1px solid var(--line); }.shape-editor-header h2 { margin: 0; font-size: 16px; }.shape-editor-header p { margin: 4px 0 0; color: var(--muted); font-size: 11px; }.shape-editor-footer { justify-content: flex-end; border-top: 1px solid var(--line); border-bottom: 0; }.shape-editor-footer button { padding: 7px 11px; border: 1px solid var(--line-bright); border-radius: 6px; color: var(--text); background: var(--surface-3); }.shape-editor-footer #createShapeAsset { border-color: var(--accent); background: var(--accent); color: #fff; }.shape-editor-body { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(290px, 1fr); gap: 15px; min-height: 0; padding: 16px; overflow: auto; }.shape-editor-preview-wrap { display: grid; min-height: 260px; place-items: center; overflow: hidden; border: 1px solid var(--line); background-color: #202936; background-image: linear-gradient(45deg, rgba(255,255,255,.055) 25%, transparent 25%), linear-gradient(-45deg, rgba(255,255,255,.055) 25%, transparent 25%), linear-gradient(45deg, transparent 75%, rgba(255,255,255,.055) 75%), linear-gradient(-45deg, transparent 75%, rgba(255,255,255,.055) 75%); background-position: 0 0, 0 12px, 12px -12px, -12px 0; background-size: 24px 24px; }.shape-editor-preview-wrap > span { display: block; box-sizing: border-box; flex: 0 0 auto; box-shadow: 0 8px 22px rgba(0,0,0,.28); }.shape-editor-fields { display: grid; align-content: start; gap: 11px; }.shape-editor-fields label { display: grid; gap: 5px; min-width: 0; color: var(--muted); font-size: 11px; }.shape-editor-fields label > span { display: flex; justify-content: space-between; gap: 8px; }.shape-editor-fields input, .shape-editor-fields select { box-sizing: border-box; width: 100%; min-height: 33px; border: 1px solid var(--line-bright); border-radius: 6px; color: var(--text); background: var(--surface-2); }.shape-editor-fields input[type="color"] { min-height: 36px; padding: 3px; }.shape-editor-fields input[type="range"] { padding: 0; accent-color: var(--accent); }.shape-editor-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }.shape-editor-toggle { display: flex !important; grid-template-columns: auto 1fr; align-items: center; gap: 7px !important; padding: 9px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-2); color: var(--text) !important; }.shape-editor-toggle input { width: auto; min-height: auto; accent-color: var(--accent); }.shape-editor-fields [hidden] { display: none !important; }
+/* [DIY新增-画布形状属性] 右侧属性面板复用形状生成器的参数排布；不适用项通过 hidden 直接移除。 */
+.node-shape-fields { gap: 9px; }
+.node-shape-fields label { margin-bottom: 0; }
+.node-shape-fields [hidden] { display: none !important; }
+.node-shape-fields input[type="color"] { min-height: 31px; padding: 3px; }
+.node-shape-fields input[type="range"] { min-height: 25px; padding: 0; accent-color: var(--accent); }
+.node-shape-fields .shape-editor-toggle { margin: 0; }
 @media (max-width: 650px) { .shape-editor-dialog { width: calc(100vw - 18px); }.shape-editor-body { grid-template-columns: 1fr; padding: 12px; }.shape-editor-preview-wrap { min-height: 180px; }.shape-editor-header, .shape-editor-footer { padding: 12px; } }
 
 /* [DIY新增-文字控件制作器] 文字样式编辑器使用独立预览画布；预览的棋盘背景只表示生成贴图将保持透明。 */
@@ -726,17 +746,27 @@ body.light .layer-folder-row { background: #f0f4fa; }
 .button-live-state-text { white-space: pre; }
 .scene-button-child-text { right: auto; bottom: auto; display: grid; box-sizing: border-box; min-width: 0; min-height: 0; max-width: none; max-height: none; overflow: hidden; overflow-wrap: anywhere; line-height: 1.18; white-space: pre-wrap; text-align: inherit; }
 
-/* 字体节点的显示范围：八个边角/边中控制点只出现在选中字体上。 */
-.scene-font-node.is-selected { overflow: visible; }
+/* [DIY停用-形状控制点缺少定位规则] 旧版 CSS 只匹配 data-font-resize-handle，形状的 data-shape-resize-handle 没有 top/left/right/bottom，八个点会堆在一起。
+.font-resize-handle[data-font-resize-handle="nw"] { top: 0; left: 0; }
+.font-resize-handle[data-font-resize-handle="n"] { top: 0; left: 50%; }
+.font-resize-handle[data-font-resize-handle="ne"] { top: 0; right: 0; }
+.font-resize-handle[data-font-resize-handle="e"] { top: 50%; right: 0; }
+.font-resize-handle[data-font-resize-handle="se"] { right: 0; bottom: 0; }
+.font-resize-handle[data-font-resize-handle="s"] { bottom: 0; left: 50%; }
+.font-resize-handle[data-font-resize-handle="sw"] { bottom: 0; left: 0; }
+.font-resize-handle[data-font-resize-handle="w"] { top: 50%; left: 0; }
+*/
+/* [DIY修复-形状八方向控制点] 文字与形状使用不同 data 属性；两者必须共用完整的八方向定位规则。 */
+.scene-font-node.is-selected, .scene-shape-node.is-selected { overflow: visible; }
 .font-resize-handle { position: absolute; z-index: 8; display: block; width: 10px; height: 10px; box-sizing: border-box; border: 1px solid #f5efff; border-radius: 2px; background: #7354d6; box-shadow: 0 1px 5px rgba(23, 11, 52, .6); pointer-events: auto; touch-action: none; }
-.font-resize-handle[data-font-resize-handle="nw"] { top: 0; left: 0; cursor: nwse-resize; transform: translate(-50%, -50%); }
-.font-resize-handle[data-font-resize-handle="n"] { top: 0; left: 50%; cursor: ns-resize; transform: translate(-50%, -50%); }
-.font-resize-handle[data-font-resize-handle="ne"] { top: 0; right: 0; cursor: nesw-resize; transform: translate(50%, -50%); }
-.font-resize-handle[data-font-resize-handle="e"] { top: 50%; right: 0; cursor: ew-resize; transform: translate(50%, -50%); }
-.font-resize-handle[data-font-resize-handle="se"] { right: 0; bottom: 0; cursor: nwse-resize; transform: translate(50%, 50%); }
-.font-resize-handle[data-font-resize-handle="s"] { bottom: 0; left: 50%; cursor: ns-resize; transform: translate(-50%, 50%); }
-.font-resize-handle[data-font-resize-handle="sw"] { bottom: 0; left: 0; cursor: nesw-resize; transform: translate(-50%, 50%); }
-.font-resize-handle[data-font-resize-handle="w"] { top: 50%; left: 0; cursor: ew-resize; transform: translate(-50%, -50%); }
+.font-resize-handle:is([data-font-resize-handle="nw"], [data-shape-resize-handle="nw"]) { top: 0; left: 0; cursor: nwse-resize; transform: translate(-50%, -50%); }
+.font-resize-handle:is([data-font-resize-handle="n"], [data-shape-resize-handle="n"]) { top: 0; left: 50%; cursor: ns-resize; transform: translate(-50%, -50%); }
+.font-resize-handle:is([data-font-resize-handle="ne"], [data-shape-resize-handle="ne"]) { top: 0; right: 0; cursor: nesw-resize; transform: translate(50%, -50%); }
+.font-resize-handle:is([data-font-resize-handle="e"], [data-shape-resize-handle="e"]) { top: 50%; right: 0; cursor: ew-resize; transform: translate(50%, -50%); }
+.font-resize-handle:is([data-font-resize-handle="se"], [data-shape-resize-handle="se"]) { right: 0; bottom: 0; cursor: nwse-resize; transform: translate(50%, 50%); }
+.font-resize-handle:is([data-font-resize-handle="s"], [data-shape-resize-handle="s"]) { bottom: 0; left: 50%; cursor: ns-resize; transform: translate(-50%, 50%); }
+.font-resize-handle:is([data-font-resize-handle="sw"], [data-shape-resize-handle="sw"]) { bottom: 0; left: 0; cursor: nesw-resize; transform: translate(-50%, 50%); }
+.font-resize-handle:is([data-font-resize-handle="w"], [data-shape-resize-handle="w"]) { top: 50%; left: 0; cursor: ew-resize; transform: translate(-50%, -50%); }
 body.light .font-resize-handle { border-color: #fff; background: #4e2eb8; }
 body.light .text-component-dialog { border-color: #d5ddea; background: #f8faff; box-shadow: 0 20px 60px rgba(26, 41, 65, .18); } body.light .text-component-header { background: linear-gradient(100deg, rgba(89, 97, 232, .12), #f8faff 62%); } body.light .text-component-properties input, body.light .text-component-properties textarea, body.light .text-component-properties select, body.light .text-property-group { border-color: #d6deea; background: #fff; }
 @media (max-width: 900px) { .text-component-body { grid-template-columns: 1fr; }.text-preview-canvas { min-height: 340px; }.text-component-dialog { width: min(680px, calc(100vw - 24px)); } }
@@ -764,3 +794,68 @@ body.light .text-component-dialog { border-color: #d5ddea; background: #f8faff; 
 
 /* 条件体不再展示重复的树预览，变量与运算区占满可用宽度。 */
 .condition-editor-body { grid-template-columns: minmax(0, 1fr); }.condition-builder-panel { border-right: 0; }
+
+
+/* [DIY停用-铅笔与锁定按钮一起隐藏的旧规则] 该规则会移除铅笔占位，使锁定按钮在文字/贴图节点上向左移动。
+.selection-node-edit[hidden], .selection-lock[hidden] { display: none !important; }
+*/
+
+/* [DIY修正-保留锁定按钮原位置] 非按钮节点隐藏铅笔图标但保留其 flex 占位，锁定按钮维持原来的右侧位置。 */
+.selection-node-edit[hidden] { display: grid !important; visibility: hidden !important; pointer-events: none !important; }
+.selection-lock[hidden] { display: none !important; }
+
+/* [DIY修正-等比缩放仅用于贴图] 通用 display:flex 不得覆盖文字/按钮节点上的 hidden 状态。 */
+.image-aspect-toggle[hidden] { display: none !important; }
+
+/* [DIY新增-文字节点布局提示] 说明文本框宽高仅用于排版与对齐，不会改变字号。 */
+.node-text-geometry-hint { display: block; margin: -2px 0 9px; color: var(--muted); font-size: 10px; line-height: 1.45; }
+.node-text-geometry-hint[hidden] { display: none !important; }
+
+/* [DIY新增-来源资源定位反馈] 点击控件来源后短暂高亮对应左侧资源项。 */
+.asset-item.is-source-highlight, .button-resource-item.is-source-highlight { border-color: var(--accent-bright) !important; background: color-mix(in srgb, var(--accent) 22%, var(--surface-2)) !important; box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
+
+/* [DIY新增-文字节点属性面板] 复用字体控件编辑器的控件样式，但将内容直接放在右侧属性栏。 */
+.node-text-properties .node-text-editor-fields { gap: 9px; }
+.node-text-properties .text-property-group { margin-top: 2px; }
+.node-text-properties .text-font-actions { flex-wrap: wrap; }
+.node-text-properties .text-content-field { margin-bottom: 2px; }
+.node-text-properties .text-color-row > label { min-width: 92px; }
+.node-text-properties .text-field-grid input[type="number"] { width: 100%; min-width: 0; }
+.node-text-properties .text-toggle-field input { width: 14px; min-height: 14px; margin: 0; padding: 0; }
+.node-text-properties [hidden] { display: none !important; }
+
+/* [DIY调整-文字节点效果分组] 描边与阴影共享“效果”外层卡片，内部各自使用标题行和右侧开关。 */
+.node-text-effects-group { gap: 8px; }
+.node-text-effects-group > .text-property-heading { padding-bottom: 1px; }
+.node-text-effect-section { display: grid; gap: 7px; min-width: 0; }
+.node-text-effect-section > .text-property-heading { min-height: 26px; }
+.node-text-effects-group > .text-property-divider { margin: 1px 0; }
+.node-text-color-group > label { display: grid; gap: 5px; color: var(--muted); font-size: 10px; }
+.node-text-color-group input[type="color"] { width: 100%; height: 28px; padding: 2px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-3); }
+
+/* [DIY新增-文字布局位置调整] 文字节点几何分组移入文字编辑栏时，以与“字体”相同的卡片排版显示；非文字节点保持原有样式。 */
+.node-text-properties #nodeGeometryProperties {
+  min-width: 0;
+  margin: 2px 0;
+  padding: 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+/* [DIY新增-文字布局位置调整] 控制新位置的标题间距与输入框最小宽度，避免窄属性栏发生横向溢出。 */
+.node-text-properties #nodeGeometryProperties h3 { margin-bottom: 9px; }
+.node-text-properties #nodeGeometryProperties .coordinate-grid input { min-width: 0; }
+
+
+/* [DIY修正-禁用条件仅按钮显示] hidden 属性必须覆盖属性面板 label 的 display 样式。 */
+#disabledConditionField[hidden] { display: none !important; }
+
+
+/* [DIY新增-条件编译校验反馈] 显示条件体合法/非法状态；不改变原有编辑器分栏与控件排布。 */
+.condition-validation-status { display: block; min-height: 14px; margin-top: 6px; color: var(--muted); font-size: 10px; line-height: 1.5; overflow-wrap: anywhere; }
+.condition-validation-status.is-valid { color: var(--green); }
+.condition-validation-status.is-error { color: #eaa1a8; }
+.condition-expression-panel textarea[aria-invalid="true"] { border-color: #d86f79; box-shadow: 0 0 0 1px color-mix(in srgb, #d86f79 24%, transparent); }
+.condition-editor-shell > footer .variable-editor-save:disabled { cursor: not-allowed; opacity: .42; }
+.condition-variable-tree-entry:disabled { color: var(--muted); opacity: .5; cursor: not-allowed; }
+.condition-variable-tree-entry:disabled:hover { background: transparent; }

@@ -187,8 +187,7 @@
         y: normalize(geometry.y, child.y ?? 0),
         scaleX: Math.max(.01, normalizeScale(geometry.scaleX, child.scaleX ?? 1)),
         scaleY: Math.max(.01, normalizeScale(geometry.scaleY, child.scaleY ?? 1)),
-        // 文字和形状贴图都拥有可编辑的显示矩形。普通贴图保持原始尺寸，
-        // 只有用户实际拖动形状的边角后才会写入 width/height。
+        /* [DIY停用-只允许形状子图层写宽高] 普通图片也需要直接修改逻辑宽高；旧版判断保存于此以便回退。
         width: child.type === '文字'
           ? Math.max(20, normalize(geometry.width, child.width ?? 180))
           : (child.image?.source === 'shapes' && geometry.width !== undefined
@@ -199,6 +198,14 @@
           : (child.image?.source === 'shapes' && geometry.height !== undefined
             ? Math.max(1, normalize(geometry.height, child.height ?? 1))
             : child.height ?? null),
+        */
+        // [DIY修正-按钮子贴图宽高持久化] 文字仍是布局矩形，任何图片子图层在改动时都写入真实像素宽高。
+        width: child.type === '文字'
+          ? Math.max(20, normalize(geometry.width, child.width ?? 180))
+          : (geometry.width !== undefined ? Math.max(1, normalize(geometry.width, child.width ?? 1)) : child.width ?? null),
+        height: child.type === '文字'
+          ? Math.max(20, normalize(geometry.height, child.height ?? 64))
+          : (geometry.height !== undefined ? Math.max(1, normalize(geometry.height, child.height ?? 1)) : child.height ?? null),
       });
     }
 
