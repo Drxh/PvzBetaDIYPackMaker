@@ -149,15 +149,33 @@ function createSceneState(seedScene) {
     return { node, error: null };
   }
 
-  // nodes 数组就是图层顺序：数组末尾是最前层。导出时再按这里的顺序自动生成绘制序号。
+  // [DIY新增-场景图层排序] nodes 数组按实际绘制顺序保存：首项最底层，末项最顶层。
+  function moveLayerToIndex(nodeId, targetIndex) {
+    const sourceIndex = nodes.findIndex((node) => node.id === nodeId);
+    const numericTarget = Number(targetIndex);
+    if (sourceIndex === -1 || !Number.isFinite(numericTarget)) return null;
+    const safeTarget = Math.max(0, Math.min(nodes.length - 1, Math.trunc(numericTarget)));
+    if (safeTarget === sourceIndex) return nodes[sourceIndex];
+    const [node] = nodes.splice(sourceIndex, 1);
+    nodes.splice(safeTarget, 0, node);
+    return node;
+  }
+
+  // [DIY新增-场景图层排序] 保留原有 + / - 单层移动语义，正数向最前层、负数向最底层。
   function moveLayer(nodeId, delta) {
     const sourceIndex = nodes.findIndex((node) => node.id === nodeId);
     if (sourceIndex === -1 || !Number.isFinite(Number(delta))) return null;
-    const targetIndex = Math.max(0, Math.min(nodes.length - 1, sourceIndex + Math.sign(Number(delta))));
-    if (targetIndex === sourceIndex) return nodes[sourceIndex];
-    const [node] = nodes.splice(sourceIndex, 1);
-    nodes.splice(targetIndex, 0, node);
-    return node;
+    return moveLayerToIndex(nodeId, sourceIndex + Math.sign(Number(delta)));
+  }
+
+  // [DIY新增-场景图层排序] 将指定节点直接移动到最高 z-index，不改变节点其他属性。
+  function moveLayerToTop(nodeId) {
+    return moveLayerToIndex(nodeId, nodes.length - 1);
+  }
+
+  // [DIY新增-场景图层排序] 将指定节点直接移动到最低 z-index，不改变节点其他属性。
+  function moveLayerToBottom(nodeId) {
+    return moveLayerToIndex(nodeId, 0);
   }
 
   function getLayerIndex(nodeId) {
@@ -170,7 +188,7 @@ function createSceneState(seedScene) {
     return nodes.splice(index, 1)[0];
   }
 
-  return Object.freeze({ nodes, getNode, getLayerIndex, addImageNode, addButtonNode, addFontNode, pasteNode, renameNode, moveLayer, removeNode });
+  return Object.freeze({ nodes, getNode, getLayerIndex, addImageNode, addButtonNode, addFontNode, pasteNode, renameNode, moveLayer, moveLayerToTop, moveLayerToBottom, removeNode });
 }
 
 window.PvzBetaDIYMaker = Object.assign(window.PvzBetaDIYMaker ?? {}, { createSceneState });
