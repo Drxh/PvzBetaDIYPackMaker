@@ -632,19 +632,6 @@ body.light .button-editor-info-card { border-color: #d5dff0; background: #eff4fc
 .button-resource-description small { margin-top: 3px; color: var(--muted); font-size: 9px; }
 .button-resource-main em { color: var(--accent-bright); font-size: 9px; font-style: normal; }
 .button-resource-actions { display: flex; flex: 0 0 auto; gap: 5px; }.button-resource-actions button { min-height: 25px; padding: 0 7px; border: 1px solid var(--line-bright); border-radius: 5px; color: var(--text); background: var(--surface-3); font-size: 9px; }.button-resource-actions .is-delete { border-color: color-mix(in srgb, #d5747b 46%, var(--line)); color: #e8a4aa; background: color-mix(in srgb, #7f3d46 22%, var(--surface-3)); }.button-resource-actions button:hover { border-color: var(--accent); }.button-resource-actions .is-delete:hover { border-color: #db7a82; color: #ffd9dc; }
-/* [DIY新增-形状贴图编辑删除入口] 形状资源卡片使用与按钮/字体资源一致的编辑、删除按钮样式。 */
-.shape-resource-item { min-width: 0; }
-.shape-resource-description { display: block; flex: 1 1 auto; min-width: 0; overflow: hidden; }
-.shape-resource-description b, .shape-resource-description small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.shape-resource-actions { display: flex; flex: 0 0 auto; gap: 5px; margin-left: auto; }
-.shape-resource-actions button { min-height: 25px; padding: 0 7px; border: 1px solid var(--line-bright); border-radius: 5px; color: var(--text); background: var(--surface-3); font-size: 9px; }
-.shape-resource-actions button:hover { border-color: var(--accent); }
-.shape-resource-actions .is-delete { border-color: color-mix(in srgb, #d5747b 46%, var(--line)); color: #e8a4aa; background: color-mix(in srgb, #7f3d46 22%, var(--surface-3)); }
-.shape-resource-actions .is-delete:hover { border-color: #db7a82; color: #ffd9dc; }
-.asset-list.icon-view .shape-resource-item { position: relative; }
-.asset-list.icon-view .shape-resource-item .shape-resource-actions { position: absolute; right: 4px; bottom: 3px; left: 4px; justify-content: center; gap: 3px; }
-.asset-list.icon-view .shape-resource-item .shape-resource-actions button { min-height: 18px; padding: 0 5px; font-size: 8px; }
-.asset-list.icon-view .shape-resource-item .shape-resource-description { align-self: start; }
 .button-resource-state-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding-left: 52px; }
 .button-resource-state { display: flex; align-items: center; justify-content: space-between; gap: 3px; padding: 3px 4px; border-radius: 4px; background: var(--surface-3); }
 .button-resource-state small { overflow: hidden; color: var(--muted); font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
@@ -717,13 +704,6 @@ body.light .layer-folder-row { background: #f0f4fa; }
 
 /* 形状贴图是资源制作流程，创建后作为普通贴图出现在左侧资源区。 */
 .shape-editor-dialog { width: min(720px, calc(100vw - 36px)); max-width: none; padding: 0; overflow: hidden; border: 1px solid var(--line-bright); border-radius: 12px; color: var(--text); background: var(--surface-1); box-shadow: 0 24px 70px rgba(0, 0, 0, .55); }.shape-editor-dialog::backdrop { background: rgba(5, 8, 14, .72); backdrop-filter: blur(4px); }.shape-editor-shell { display: grid; max-height: min(620px, calc(100dvh - 36px)); grid-template-rows: auto minmax(0, 1fr) auto; }.shape-editor-header, .shape-editor-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 17px; border-bottom: 1px solid var(--line); }.shape-editor-header h2 { margin: 0; font-size: 16px; }.shape-editor-header p { margin: 4px 0 0; color: var(--muted); font-size: 11px; }.shape-editor-footer { justify-content: flex-end; border-top: 1px solid var(--line); border-bottom: 0; }.shape-editor-footer button { padding: 7px 11px; border: 1px solid var(--line-bright); border-radius: 6px; color: var(--text); background: var(--surface-3); }.shape-editor-footer #createShapeAsset { border-color: var(--accent); background: var(--accent); color: #fff; }.shape-editor-body { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(290px, 1fr); gap: 15px; min-height: 0; padding: 16px; overflow: auto; }.shape-editor-preview-wrap { display: grid; min-height: 260px; place-items: center; overflow: hidden; border: 1px solid var(--line); background-color: #202936; background-image: linear-gradient(45deg, rgba(255,255,255,.055) 25%, transparent 25%), linear-gradient(-45deg, rgba(255,255,255,.055) 25%, transparent 25%), linear-gradient(45deg, transparent 75%, rgba(255,255,255,.055) 75%), linear-gradient(-45deg, transparent 75%, rgba(255,255,255,.055) 75%); background-position: 0 0, 0 12px, 12px -12px, -12px 0; background-size: 24px 24px; }.shape-editor-preview-wrap > span { display: block; box-sizing: border-box; flex: 0 0 auto; box-shadow: 0 8px 22px rgba(0,0,0,.28); }.shape-editor-fields { display: grid; align-content: start; gap: 11px; }.shape-editor-fields label { display: grid; gap: 5px; min-width: 0; color: var(--muted); font-size: 11px; }.shape-editor-fields label > span { display: flex; justify-content: space-between; gap: 8px; }.shape-editor-fields input, .shape-editor-fields select { box-sizing: border-box; width: 100%; min-height: 33px; border: 1px solid var(--line-bright); border-radius: 6px; color: var(--text); background: var(--surface-2); }.shape-editor-fields input[type="color"] { min-height: 36px; padding: 3px; }.shape-editor-fields input[type="range"] { padding: 0; accent-color: var(--accent); }.shape-editor-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }.shape-editor-toggle { display: flex !important; grid-template-columns: auto 1fr; align-items: center; gap: 7px !important; padding: 9px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-2); color: var(--text) !important; }.shape-editor-toggle input { width: auto; min-height: auto; accent-color: var(--accent); }.shape-editor-fields [hidden] { display: none !important; }
-/* [DIY新增-画布形状属性] 右侧属性面板复用形状生成器的参数排布；不适用项通过 hidden 直接移除。 */
-.node-shape-fields { gap: 9px; }
-.node-shape-fields label { margin-bottom: 0; }
-.node-shape-fields [hidden] { display: none !important; }
-.node-shape-fields input[type="color"] { min-height: 31px; padding: 3px; }
-.node-shape-fields input[type="range"] { min-height: 25px; padding: 0; accent-color: var(--accent); }
-.node-shape-fields .shape-editor-toggle { margin: 0; }
 @media (max-width: 650px) { .shape-editor-dialog { width: calc(100vw - 18px); }.shape-editor-body { grid-template-columns: 1fr; padding: 12px; }.shape-editor-preview-wrap { min-height: 180px; }.shape-editor-header, .shape-editor-footer { padding: 12px; } }
 
 /* [DIY新增-文字控件制作器] 文字样式编辑器使用独立预览画布；预览的棋盘背景只表示生成贴图将保持透明。 */
@@ -746,27 +726,17 @@ body.light .layer-folder-row { background: #f0f4fa; }
 .button-live-state-text { white-space: pre; }
 .scene-button-child-text { right: auto; bottom: auto; display: grid; box-sizing: border-box; min-width: 0; min-height: 0; max-width: none; max-height: none; overflow: hidden; overflow-wrap: anywhere; line-height: 1.18; white-space: pre-wrap; text-align: inherit; }
 
-/* [DIY停用-形状控制点缺少定位规则] 旧版 CSS 只匹配 data-font-resize-handle，形状的 data-shape-resize-handle 没有 top/left/right/bottom，八个点会堆在一起。
-.font-resize-handle[data-font-resize-handle="nw"] { top: 0; left: 0; }
-.font-resize-handle[data-font-resize-handle="n"] { top: 0; left: 50%; }
-.font-resize-handle[data-font-resize-handle="ne"] { top: 0; right: 0; }
-.font-resize-handle[data-font-resize-handle="e"] { top: 50%; right: 0; }
-.font-resize-handle[data-font-resize-handle="se"] { right: 0; bottom: 0; }
-.font-resize-handle[data-font-resize-handle="s"] { bottom: 0; left: 50%; }
-.font-resize-handle[data-font-resize-handle="sw"] { bottom: 0; left: 0; }
-.font-resize-handle[data-font-resize-handle="w"] { top: 50%; left: 0; }
-*/
-/* [DIY修复-形状八方向控制点] 文字与形状使用不同 data 属性；两者必须共用完整的八方向定位规则。 */
-.scene-font-node.is-selected, .scene-shape-node.is-selected { overflow: visible; }
+/* 字体节点的显示范围：八个边角/边中控制点只出现在选中字体上。 */
+.scene-font-node.is-selected { overflow: visible; }
 .font-resize-handle { position: absolute; z-index: 8; display: block; width: 10px; height: 10px; box-sizing: border-box; border: 1px solid #f5efff; border-radius: 2px; background: #7354d6; box-shadow: 0 1px 5px rgba(23, 11, 52, .6); pointer-events: auto; touch-action: none; }
-.font-resize-handle:is([data-font-resize-handle="nw"], [data-shape-resize-handle="nw"]) { top: 0; left: 0; cursor: nwse-resize; transform: translate(-50%, -50%); }
-.font-resize-handle:is([data-font-resize-handle="n"], [data-shape-resize-handle="n"]) { top: 0; left: 50%; cursor: ns-resize; transform: translate(-50%, -50%); }
-.font-resize-handle:is([data-font-resize-handle="ne"], [data-shape-resize-handle="ne"]) { top: 0; right: 0; cursor: nesw-resize; transform: translate(50%, -50%); }
-.font-resize-handle:is([data-font-resize-handle="e"], [data-shape-resize-handle="e"]) { top: 50%; right: 0; cursor: ew-resize; transform: translate(50%, -50%); }
-.font-resize-handle:is([data-font-resize-handle="se"], [data-shape-resize-handle="se"]) { right: 0; bottom: 0; cursor: nwse-resize; transform: translate(50%, 50%); }
-.font-resize-handle:is([data-font-resize-handle="s"], [data-shape-resize-handle="s"]) { bottom: 0; left: 50%; cursor: ns-resize; transform: translate(-50%, 50%); }
-.font-resize-handle:is([data-font-resize-handle="sw"], [data-shape-resize-handle="sw"]) { bottom: 0; left: 0; cursor: nesw-resize; transform: translate(-50%, 50%); }
-.font-resize-handle:is([data-font-resize-handle="w"], [data-shape-resize-handle="w"]) { top: 50%; left: 0; cursor: ew-resize; transform: translate(-50%, -50%); }
+.font-resize-handle[data-font-resize-handle="nw"] { top: 0; left: 0; cursor: nwse-resize; transform: translate(-50%, -50%); }
+.font-resize-handle[data-font-resize-handle="n"] { top: 0; left: 50%; cursor: ns-resize; transform: translate(-50%, -50%); }
+.font-resize-handle[data-font-resize-handle="ne"] { top: 0; right: 0; cursor: nesw-resize; transform: translate(50%, -50%); }
+.font-resize-handle[data-font-resize-handle="e"] { top: 50%; right: 0; cursor: ew-resize; transform: translate(50%, -50%); }
+.font-resize-handle[data-font-resize-handle="se"] { right: 0; bottom: 0; cursor: nwse-resize; transform: translate(50%, 50%); }
+.font-resize-handle[data-font-resize-handle="s"] { bottom: 0; left: 50%; cursor: ns-resize; transform: translate(-50%, 50%); }
+.font-resize-handle[data-font-resize-handle="sw"] { bottom: 0; left: 0; cursor: nesw-resize; transform: translate(-50%, 50%); }
+.font-resize-handle[data-font-resize-handle="w"] { top: 50%; left: 0; cursor: ew-resize; transform: translate(-50%, -50%); }
 body.light .font-resize-handle { border-color: #fff; background: #4e2eb8; }
 body.light .text-component-dialog { border-color: #d5ddea; background: #f8faff; box-shadow: 0 20px 60px rgba(26, 41, 65, .18); } body.light .text-component-header { background: linear-gradient(100deg, rgba(89, 97, 232, .12), #f8faff 62%); } body.light .text-component-properties input, body.light .text-component-properties textarea, body.light .text-component-properties select, body.light .text-property-group { border-color: #d6deea; background: #fff; }
 @media (max-width: 900px) { .text-component-body { grid-template-columns: 1fr; }.text-preview-canvas { min-height: 340px; }.text-component-dialog { width: min(680px, calc(100vw - 24px)); } }
@@ -796,66 +766,146 @@ body.light .text-component-dialog { border-color: #d5ddea; background: #f8faff; 
 .condition-editor-body { grid-template-columns: minmax(0, 1fr); }.condition-builder-panel { border-right: 0; }
 
 
-/* [DIY停用-铅笔与锁定按钮一起隐藏的旧规则] 该规则会移除铅笔占位，使锁定按钮在文字/贴图节点上向左移动。
-.selection-node-edit[hidden], .selection-lock[hidden] { display: none !important; }
+/* [DIY新增-图层文件夹交互样式] 文件夹是图层面板结构项，不参与画布节点布局或绘制。 */
+.layer-root-row { grid-template-columns: 16px 22px minmax(0, 1fr) auto; cursor: default; }
+.layer-entry-folder { position: relative; grid-template-columns: 22px 20px minmax(0, 1fr) auto auto; cursor: grab; user-select: none; }
+.layer-entry-folder:active, .layer-entry-node:active { cursor: grabbing; }
+.layer-folder-toggle { display: grid; width: 21px; height: 23px; place-items: center; padding: 0; border: 0; border-radius: 4px; color: var(--muted); background: transparent; font-size: 14px; cursor: pointer; }
+.layer-folder-toggle:hover { color: var(--accent-bright); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.layer-folder-name-slot { min-width: 0; overflow: hidden; }
+.layer-folder-name { display: block; overflow: hidden; color: var(--text); font-size: 10px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.layer-folder-count { color: var(--muted); font-size: 9px; white-space: nowrap; }
+.layer-folder-actions { display: flex; align-items: center; gap: 2px; opacity: .62; }
+.layer-entry-folder:hover .layer-folder-actions, .layer-entry-folder:focus-within .layer-folder-actions { opacity: 1; }
+.layer-folder-action { display: grid; width: 21px; height: 21px; place-items: center; padding: 0; border: 1px solid transparent; border-radius: 4px; color: var(--muted); background: transparent; font-size: 11px; cursor: pointer; }
+.layer-folder-action:hover { border-color: var(--line-bright); color: var(--accent-bright); background: var(--surface-3); }
+.layer-folder-action.is-delete:hover { border-color: color-mix(in srgb, #d5747b 55%, var(--line)); color: #f0a0a7; }
+.layer-folder-name-input { width: 100%; min-width: 0; box-sizing: border-box; height: 24px; padding: 0 5px; border: 1px solid var(--accent); border-radius: 4px; outline: 0; color: var(--text); background: var(--surface-1); font: inherit; font-size: 10px; }
+.layer-entry-node { cursor: grab; }
+.layer-entry-node .layer-thumbnail img { pointer-events: none; }
+.layer-entry-node.is-dragging, .layer-entry-folder.is-dragging { opacity: .42; }
+.layer-entry-node.is-drop-before, .layer-entry-folder.is-drop-before { box-shadow: inset 0 2px 0 var(--accent-bright); }
+.layer-entry-node.is-drop-after, .layer-entry-folder.is-drop-after { box-shadow: inset 0 -2px 0 var(--accent-bright); }
+.layer-entry-node.is-drop-inside, .layer-entry-folder.is-drop-inside, .layer-root-row.is-drop-inside { outline: 1px dashed var(--accent-bright); outline-offset: -2px; background: color-mix(in srgb, var(--accent) 18%, var(--surface-2)); }
+.layer-root-row.is-drop-inside { border-radius: 5px; }
+.layer-tree-children.is-nested { margin-left: 13px; }
+.layer-tree-children .layer-tree-empty { padding: 6px 8px; }
+body.light .layer-entry-folder { background: #f0f4fa; }
+body.light .layer-folder-name-input { border-color: #8a68d9; background: #fff; }
+
+
+/* [DIY新增-Scenes 顶部选择器样式] 下拉框只负责切换已有场景或进入新建流程。 */
+.crumbs { display: flex; align-items: center; gap: 6px; }
+.crumbs b { margin: 0 3px; }
+/* [DIY新增-紧凑场景顶部样式] 移除面包屑后的场景选择区保持单行紧凑布局。 */
+.scene-toolbar { min-width: 0; display: flex; flex: 0 1 auto; align-items: center; gap: 5px; }
+.scene-select { width: min(168px, 34vw); min-width: 112px; max-width: min(190px, 34vw); height: 28px; padding: 3px 25px 3px 8px; border: 1px solid var(--line-bright); border-radius: 6px; color: var(--text); background: var(--surface-2); font: inherit; font-size: 11px; font-weight: 650; cursor: pointer; }
+.scene-select:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 75%, transparent); outline-offset: 1px; }
+.scene-select option { color: var(--text); background: var(--surface-1); }
+/* [DIY新增-场景管理入口] 小型省略号按钮与场景选择器共用顶部工具栏高度。 */
+.scene-management-menu { position: relative; z-index: 52; flex: 0 0 auto; color: var(--muted); font-size: 16px; }
+.scene-management-menu > summary { display: grid; width: 27px; height: 28px; place-items: center; border: 1px solid var(--line-bright); border-radius: 6px; background: var(--surface-2); cursor: pointer; list-style: none; user-select: none; line-height: 1; }
+.scene-management-menu > summary::-webkit-details-marker { display: none; }
+.scene-management-menu[open] > summary { color: var(--text); border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+/* [DIY新增-场景管理列表] 弹层只管理名称，不提供删除、复制或排序入口。 */
+.scene-management-panel { position: absolute; z-index: 102; top: calc(100% + 6px); left: 0; display: grid; gap: 8px; width: 224px; max-height: min(320px, 55vh); box-sizing: border-box; overflow: auto; padding: 10px; border: 1px solid var(--line-bright); border-radius: 9px; color: var(--text); background: var(--surface-1); box-shadow: 0 12px 26px var(--shadow); }
+.scene-management-heading { color: var(--muted); font-size: 11px; font-weight: 700; }
+.scene-management-list { display: grid; gap: 4px; }
+.scene-management-row { min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 3px 5px; border-radius: 6px; background: var(--surface-2); }
+.scene-management-name { min-width: 0; flex: 1 1 auto; overflow: hidden; color: var(--text); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+/* [DIY停用-内置标记样式] Page01 不再具有特殊内置身份，保留旧声明用于回溯。
+.scene-management-builtin { flex: 0 0 auto; color: var(--muted); font-size: 10px; }
 */
+.scene-management-rename { flex: 0 0 auto; padding: 4px 7px; border: 1px solid var(--line); border-radius: 5px; color: var(--text); background: var(--surface-1); font: inherit; font-size: 10px; cursor: pointer; }
+.scene-management-rename:hover { border-color: var(--accent); color: var(--accent); }
+/* [DIY新增-场景重命名弹窗] 复用新建弹窗的尺寸与输入样式，避免改动既有批量新增布局。 */
+.scene-rename-dialog { width: min(400px, calc(100vw - 32px)); }
+.scene-rename-dialog form { gap: 12px; padding: 16px; }
 
-/* [DIY修正-保留锁定按钮原位置] 非按钮节点隐藏铅笔图标但保留其 flex 占位，锁定按钮维持原来的右侧位置。 */
-.selection-node-edit[hidden] { display: grid !important; visibility: hidden !important; pointer-events: none !important; }
-.selection-lock[hidden] { display: none !important; }
+/* [DIY新增-Scenes 新建弹窗样式] 沿用现有资源弹窗主题，但缩小间距与标题高度。 */
+.scene-create-dialog { width: min(420px, calc(100vw - 32px)); }
+.scene-create-dialog form { gap: 12px; padding: 16px; }
+.scene-create-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.scene-create-heading h2 { font-size: 16px; }
+.scene-create-heading p { margin-top: 4px; color: var(--muted); font-size: 11px; }
+.scene-create-close { width: 27px; height: 27px; padding: 0; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); background: var(--surface-2); font-size: 18px; line-height: 1; cursor: pointer; }
+.scene-create-name-field, .scene-create-count-field label { display: grid; gap: 6px; color: var(--muted); font-size: 11px; }
+.scene-create-name-field input, .scene-create-count-field input { width: 100%; min-width: 0; height: 34px; box-sizing: border-box; padding: 6px 9px; border: 1px solid var(--line-bright); border-radius: 6px; color: var(--text); background: var(--surface-2); font: inherit; font-size: 12px; }
+.scene-create-name-field input:focus, .scene-create-count-field input:focus { border-color: var(--accent); outline: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+.scene-create-batch-toggle { display: inline-flex; align-items: center; gap: 7px; color: var(--text); font-size: 11px; cursor: pointer; }
+.scene-create-batch-toggle input { accent-color: var(--accent); }
+.scene-create-count-field { display: grid; gap: 5px; padding: 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-2); }
+.scene-create-count-field small { color: var(--muted); font-size: 10px; line-height: 1.45; }
+.scene-create-error { margin: 0; padding: 8px 9px; border: 1px solid color-mix(in srgb, #e06a75 48%, var(--line)); border-radius: 6px; color: #f09aa2; background: color-mix(in srgb, #9d3945 14%, var(--surface-2)); font-size: 11px; line-height: 1.45; }
+.scene-create-dialog .dialog-actions { justify-content: flex-end; gap: 7px; margin-top: 2px; }
+.scene-create-dialog .dialog-actions button.primary { border-color: transparent; color: #fff; background: linear-gradient(135deg, #946eff, #6d55dc); }
+body.light .scene-select { color: #243a57; border-color: #c7d4e6; background: #fff; }
+body.light .scene-select option { color: #243a57; background: #fff; }
+/* [DIY新增-浅色主题场景管理] 管理入口、列表与重命名按钮沿用浅色控件边框。 */
+body.light .scene-management-menu > summary { color: #52657d; border-color: #c7d4e6; background: #fff; }
+body.light .scene-management-panel { color: #243a57; border-color: #c7d4e6; background: #fff; }
+body.light .scene-management-row { background: #f2f6fc; }
+body.light .scene-management-name { color: #243a57; }
+body.light .scene-management-rename { color: #243a57; border-color: #c7d4e6; background: #fff; }
+body.light .scene-create-name-field input, body.light .scene-create-count-field input { color: #243a57; border-color: #c7d4e6; background: #fff; }
+body.light .scene-create-error { color: #9d2937; background: #fff0f1; }
+body.light .scene-create-dialog .dialog-actions button.primary { background: #2463bd; }
+/* [DIY新增-浅色主题场景重命名] 重命名弹窗沿用新建场景的浅色输入和主按钮样式。 */
+body.light .scene-rename-dialog .dialog-actions button.primary { background: #2463bd; }
 
-/* [DIY修正-等比缩放仅用于贴图] 通用 display:flex 不得覆盖文字/按钮节点上的 hidden 状态。 */
-.image-aspect-toggle[hidden] { display: none !important; }
+/* [DIY新增-合并 Scenes 下拉面板] 顶部仅保留一个紧凑展开框，不再显示独立的 ⋯ 场景管理按钮。 */
+.scene-dropdown { position: relative; z-index: 52; flex: 0 0 auto; min-width: 0; }
+.scene-dropdown > .scene-select { display: flex; width: min(176px, 34vw); min-width: 110px; max-width: min(196px, 40vw); box-sizing: border-box; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 9px; list-style: none; user-select: none; }
+.scene-dropdown > .scene-select::-webkit-details-marker { display: none; }
+.scene-dropdown > .scene-select #sceneSelect { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scene-dropdown-arrow { flex: none; font-size: 10px; color: var(--muted); }
+.scene-dropdown[open] > .scene-select { border-color: var(--accent); }
+.scene-dropdown[open] .scene-dropdown-arrow { transform: rotate(180deg); }
+.scene-dropdown > .scene-management-panel { width: min(365px, calc(100vw - 36px)); max-height: min(390px, 70vh); overflow-y: auto; }
 
-/* [DIY新增-文字节点布局提示] 说明文本框宽高仅用于排版与对齐，不会改变字号。 */
-.node-text-geometry-hint { display: block; margin: -2px 0 9px; color: var(--muted); font-size: 10px; line-height: 1.45; }
-.node-text-geometry-hint[hidden] { display: none !important; }
+/* [DIY新增-五项场景行内操作] 名称是独立切换按钮，重命名和默认场景按钮不互相冒泡触发。 */
+.scene-management-row { gap: 5px; padding: 4px; min-height: 35px; }
+.scene-management-row.is-active { background: color-mix(in srgb, var(--accent) 15%, var(--surface-2)); }
+.scene-management-name { display: block; min-width: 0; flex: 1 1 auto; padding: 4px 5px; text-align: left; border: 0; border-radius: 4px; background: transparent; cursor: pointer; }
+.scene-management-name:hover { color: var(--accent-bright); }
+.scene-management-default { flex: 0 0 auto; padding: 4px 6px; border: 1px solid var(--line); border-radius: 5px; color: var(--text); background: var(--surface-1); font: inherit; font-size: 10px; cursor: pointer; white-space: nowrap; }
+.scene-management-default:not(:disabled):hover { color: var(--accent-bright); border-color: var(--accent); }
+.scene-management-default.is-default:disabled { opacity: 0.72; color: var(--muted); cursor: default; }
 
-/* [DIY新增-来源资源定位反馈] 点击控件来源后短暂高亮对应左侧资源项。 */
-.asset-item.is-source-highlight, .button-resource-item.is-source-highlight { border-color: var(--accent-bright) !important; background: color-mix(in srgb, var(--accent) 22%, var(--surface-2)) !important; box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
+/* [DIY新增-场景翻页与独立新增区] 底部页码、分隔线和新增场景固定在列表之后，最多显示五个场景行。 */
+.scene-management-pagination { display: flex; align-items: center; justify-content: center; gap: 12px; font-size: 11px; color: var(--muted); }
+.scene-management-pagination button { display: grid; width: 27px; height: 25px; place-items: center; padding: 0; border: 1px solid var(--line); border-radius: 5px; background: var(--surface-2); color: var(--text); cursor: pointer; }
+.scene-management-pagination button:disabled { opacity: 0.4; cursor: default; }
+.scene-management-pagination button:not(:disabled):hover { border-color: var(--accent); color: var(--accent-bright); }
+.scene-management-separator { height: 1px; background: var(--line-bright); margin: 2px 0; }
+.scene-management-create { width: 100%; padding: 7px 9px; border: 1px solid var(--line-bright); border-radius: 6px; color: var(--text); text-align: left; background: var(--surface-2); cursor: pointer; font: inherit; font-size: 11px; }
+.scene-management-create:not(:disabled):hover { border-color: var(--accent); color: var(--accent-bright); }
+.scene-management-create:disabled { opacity: 0.45; cursor: not-allowed; }
+.scene-management-limit { display: block; color: #f09aa2; font-size: 10px; }
+.scene-management-limit[hidden] { display: none !important; }
 
-/* [DIY新增-文字节点属性面板] 复用字体控件编辑器的控件样式，但将内容直接放在右侧属性栏。 */
-.node-text-properties .node-text-editor-fields { gap: 9px; }
-.node-text-properties .text-property-group { margin-top: 2px; }
-.node-text-properties .text-font-actions { flex-wrap: wrap; }
-.node-text-properties .text-content-field { margin-bottom: 2px; }
-.node-text-properties .text-color-row > label { min-width: 92px; }
-.node-text-properties .text-field-grid input[type="number"] { width: 100%; min-width: 0; }
-.node-text-properties .text-toggle-field input { width: 14px; min-height: 14px; margin: 0; padding: 0; }
-.node-text-properties [hidden] { display: none !important; }
+/* [DIY新增-浅色主题场景合并菜单] 行内操作采用现有浅色输入按钮和强调色。 */
+body.light .scene-dropdown > .scene-select { color: #243a57; border-color: #c7d4e6; background: #fff; }
+body.light .scene-dropdown > .scene-management-panel { color: #243a57; border-color: #c7d4e6; background: #fff; }
+body.light .scene-management-name { color: #243a57; }
+body.light .scene-management-default { color: #243a57; border-color: #c7d4e6; background: #fff; }
+body.light .scene-management-pagination button, body.light .scene-management-create { color: #243a57; border-color: #c7d4e6; background: #fff; }
 
-/* [DIY调整-文字节点效果分组] 描边与阴影共享“效果”外层卡片，内部各自使用标题行和右侧开关。 */
-.node-text-effects-group { gap: 8px; }
-.node-text-effects-group > .text-property-heading { padding-bottom: 1px; }
-.node-text-effect-section { display: grid; gap: 7px; min-width: 0; }
-.node-text-effect-section > .text-property-heading { min-height: 26px; }
-.node-text-effects-group > .text-property-divider { margin: 1px 0; }
-.node-text-color-group > label { display: grid; gap: 5px; color: var(--muted); font-size: 10px; }
-.node-text-color-group input[type="color"] { width: 100%; height: 28px; padding: 2px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-3); }
+/* [DIY修正-批量数量显隐] 仅启用批量新增时才显示数量输入，作者样式不能覆盖 hidden。 */
+.scene-create-count-field[hidden] { display: none !important; }
 
-/* [DIY新增-文字布局位置调整] 文字节点几何分组移入文字编辑栏时，以与“字体”相同的卡片排版显示；非文字节点保持原有样式。 */
-.node-text-properties #nodeGeometryProperties {
-  min-width: 0;
-  margin: 2px 0;
-  padding: 9px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface-2);
-}
-/* [DIY新增-文字布局位置调整] 控制新位置的标题间距与输入框最小宽度，避免窄属性栏发生横向溢出。 */
-.node-text-properties #nodeGeometryProperties h3 { margin-bottom: 9px; }
-.node-text-properties #nodeGeometryProperties .coordinate-grid input { min-width: 0; }
-
-
-/* [DIY修正-禁用条件仅按钮显示] hidden 属性必须覆盖属性面板 label 的 display 样式。 */
-#disabledConditionField[hidden] { display: none !important; }
+/* [DIY修复-Scenes 显式下拉弹层] 不再依赖 details 的 open 属性；隐藏时优先于原面板 display:grid。 */
+.scene-dropdown > .scene-management-panel[hidden] { display: none !important; }
+.scene-dropdown.is-open > .scene-select { border-color: var(--accent); }
+.scene-dropdown.is-open .scene-dropdown-arrow { transform: rotate(180deg); }
+/* [DIY修复-Scenes 菜单触发按钮] 保持原紧凑外观和键盘焦点提示。 */
+.scene-dropdown > button.scene-select { appearance: none; text-align: left; cursor: pointer; }
+.scene-dropdown > button.scene-select #sceneSelect { flex: 1 1 auto; min-width: 0; }
 
 
-/* [DIY新增-条件编译校验反馈] 显示条件体合法/非法状态；不改变原有编辑器分栏与控件排布。 */
-.condition-validation-status { display: block; min-height: 14px; margin-top: 6px; color: var(--muted); font-size: 10px; line-height: 1.5; overflow-wrap: anywhere; }
-.condition-validation-status.is-valid { color: var(--green); }
-.condition-validation-status.is-error { color: #eaa1a8; }
-.condition-expression-panel textarea[aria-invalid="true"] { border-color: #d86f79; box-shadow: 0 0 0 1px color-mix(in srgb, #d86f79 24%, transparent); }
-.condition-editor-shell > footer .variable-editor-save:disabled { cursor: not-allowed; opacity: .42; }
-.condition-variable-tree-entry:disabled { color: var(--muted); opacity: .5; cursor: not-allowed; }
-.condition-variable-tree-entry:disabled:hover { background: transparent; }
+/* [DIY新增-场景行删除按钮] 删除入口与重命名/默认操作并列，使用低强调危险态且不挤压场景名称。 */
+.scene-management-delete { flex: 0 0 auto; padding: 4px 6px; border: 1px solid color-mix(in srgb, #d46b76 42%, var(--line)); border-radius: 5px; color: #e28b94; background: var(--surface-1); font: inherit; font-size: 10px; cursor: pointer; white-space: nowrap; }
+.scene-management-delete:not(:disabled):hover { border-color: #d46b76; color: #ff9da6; background: color-mix(in srgb, #d46b76 12%, var(--surface-1)); }
+.scene-management-delete:disabled { opacity: .55; color: var(--muted); border-color: var(--line); cursor: not-allowed; }
+body.light .scene-management-delete { color: #a43e4a; border-color: #e2b8bd; background: #fff; }
+body.light .scene-management-delete:not(:disabled):hover { color: #8e2633; border-color: #c75b67; background: #fff1f2; }
