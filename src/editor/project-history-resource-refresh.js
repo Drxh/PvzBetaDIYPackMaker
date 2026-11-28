@@ -1,0 +1,62 @@
+// [DIY新增-工程历史资源面板刷新模块] 仅刷新历史快照实际影响的资源目录，原生/自定义贴图不因历史恢复重建。
+(() => {
+  function snapshotsEqual(left, right) {
+    return JSON.stringify(left ?? null) === JSON.stringify(right ?? null);
+  }
+
+  function createProjectHistoryResourceRefresh({
+    getUiState,
+    restoreUiState,
+    refreshVariablePanel,
+    renderers = {},
+  } = {}) {
+    if (typeof getUiState !== 'function' || typeof restoreUiState !== 'function') {
+      throw new Error('Project history resource refresh requires UI state callbacks');
+    }
+
+    function refresh({ before, after, activeFolder } = {}) {
+      const changed = {
+        variables: !snapshotsEqual(before?.variables, after?.variables),
+        shapes: !snapshotsEqual(before?.shapeAssets, after?.shapeAssets),
+        buttons: !snapshotsEqual(before?.buttonComponents, after?.buttonComponents),
+        fonts: !snapshotsEqual(before?.fontComponents, after?.fontComponents),
+      };
+      const uiState = getUiState();
+      const folder = activeFolder ?? uiState.activeResourceFolder ?? 'root';
+
+      // [DIY新增-变量面板历史刷新] 只有变量实际变化且变量面板当前显示时才刷新变量列表。
+      if (changed.variables && refreshVariablePanel?.()) return 'variables';
+
+      let action = 'none';
+      const searchActive = Boolean(uiState.assetSearchQuery) && !uiState.pinnedButtonComponentId;
+
+      // [DIY新增-搜索结果局部刷新] 搜索结果仅在历史控制的资源数据变化时刷新；渲染器负责复用原生/自定义 DOM 节点。
+      if (searchActive && (changed.shapes || changed.buttons)) {
+        action = 'search-results';
+      } else if (folder === 'shapes' && changed.shapes) {
+        action = 'shapes';
+      } else if (folder === 'button' && changed.buttons) {
+        action = 'buttons';
+      } else if (folder === 'text' && changed.fonts) {
+        action = 'fonts';
+      } else if (folder === 'images' && changed.shapes) {
+        action = 'images-summary';
+      } else if (folder === 'root' && (changed.shapes || changed.buttons || changed.fonts)) {
+        action = 'root-summary';
+      }
+
+      if (action === 'none') return action;
+      const render = renderers[action];
+      if (typeof render !== 'function') return 'none';
+
+      render();
+      // [DIY新增-资源面板导航状态恢复] 资源渲染后恢复目录、搜索（含双引号精确搜索）、视图和滚动位置。
+      restoreUiState(uiState);
+      return action;
+    }
+
+    return Object.freeze({ refresh });
+  }
+
+  window.PvzBetaDIYMaker = Object.assign(window.PvzBetaDIYMaker ?? {}, { createProjectHistoryResourceRefresh });
+})();
