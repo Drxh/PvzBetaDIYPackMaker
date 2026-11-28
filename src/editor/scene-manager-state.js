@@ -283,7 +283,44 @@
       };
     }
 
-    // [DIY新增-Scenes 状态接口] 只暴露场景级操作，不提供删除、复制或排序接口。
+    // [DIY新增-工程历史快照导出] 快照覆盖场景节点、图层树、默认场景、活动场景与每场景选中节点。
+    function getSnapshot() {
+      return {
+        scenes: scenes.map((scene) => ({
+          id: scene.id,
+          name: scene.name,
+          nodes: structuredClone(scene.sceneState.nodes),
+          layerTree: scene.layerTreeState.getTree(),
+          activeNodeId: scene.activeNodeId,
+        })),
+        activeSceneId,
+        defaultSceneId,
+        nextSceneNumber,
+      };
+    }
+
+    // [DIY新增-工程历史快照恢复] 原地替换管理器内部场景集合，调用方随后刷新当前画布引用。
+    function restoreSnapshot(snapshot) {
+      if (!snapshot || !Array.isArray(snapshot.scenes) || !snapshot.scenes.length) return false;
+      const restored = snapshot.scenes.map((entry) => {
+        const sceneState = createSceneState({ nodes: structuredClone(entry.nodes || []) });
+        const layerTreeState = createLayerTreeState({ nodes: sceneState.nodes, rootName: entry.name });
+        if (entry.layerTree) layerTreeState.restoreTree?.(entry.layerTree);
+        const activeNodeId = entry.activeNodeId && sceneState.nodes.some((node) => node.id === entry.activeNodeId)
+          ? entry.activeNodeId : null;
+        return { id: String(entry.id), name: String(entry.name), sceneState, layerTreeState, activeNodeId };
+      });
+      scenes.splice(0, scenes.length, ...restored);
+      activeSceneId = restored.some((scene) => scene.id === snapshot.activeSceneId)
+        ? snapshot.activeSceneId : restored[0].id;
+      defaultSceneId = restored.some((scene) => scene.id === snapshot.defaultSceneId)
+        ? snapshot.defaultSceneId : activeSceneId;
+      const idNumbers = restored.map((scene) => Number(String(scene.id).match(/^scene_(\d+)$/)?.[1] || 0));
+      nextSceneNumber = Math.max(Number(snapshot.nextSceneNumber) || 1, ...idNumbers.map((number) => number + 1));
+      return true;
+    }
+
+    // [DIY新增-Scenes 状态接口] 只暴露场景级操作与工程历史快照接口。
     return Object.freeze({
       validateSceneName,
       buildSceneNames,
@@ -301,6 +338,9 @@
       deleteScene,
       setActiveNodeId,
       createScenes,
+      // [DIY新增-工程历史快照接口] 不提供持久化，仅用于本次浏览器会话撤回/重做。
+      getSnapshot,
+      restoreSnapshot,
     });
   }
 

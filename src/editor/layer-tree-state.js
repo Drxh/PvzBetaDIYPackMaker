@@ -142,6 +142,21 @@
       return folder.expanded;
     }
 
+    // [DIY新增-选中节点自动展开] 从画布或其他入口定位节点时，展开其所有祖先文件夹。
+    // 这只是图层面板导航状态：不改变节点顺序、父子关系或绘制结果，也不应单独写入工程历史。
+    function expandAncestorFolders(entryId) {
+      let parent = findParent(entryId)?.parent ?? null;
+      let changed = false;
+      while (parent && parent !== root) {
+        if (parent.kind === 'folder' && !parent.expanded) {
+          parent.expanded = true;
+          changed = true;
+        }
+        parent = findParent(parent.id)?.parent ?? null;
+      }
+      return changed;
+    }
+
     // [DIY新增-图层树状态模块] 删除文件夹时在原父级位置插入子项，保留所有节点及其相对绘制顺序。
     function deleteFolder(folderId) {
       const located = findParent(folderId);
@@ -240,6 +255,28 @@
       return { id: root.id, kind: 'root', name: root.name, expanded: root.expanded, children: root.children.map(cloneEntry) };
     }
 
+    // [DIY新增-工程历史快照恢复] 恢复图层/文件夹结构，并重建自增 ID，避免撤回后新文件夹发生 ID 冲突。
+    function restoreTree(snapshot) {
+      if (!snapshot || !Array.isArray(snapshot.children)) return false;
+      root.name = String(snapshot.name || root.name);
+      root.expanded = snapshot.expanded !== false;
+      root.children = snapshot.children.map(cloneEntry);
+      let maxFolderId = 0;
+      let maxFolderNumber = 0;
+      const scan = (entries) => entries.forEach((entry) => {
+        if (entry.kind !== 'folder') return;
+        const idMatch = String(entry.id).match(/__layer_folder_(\d+)__/);
+        const nameMatch = String(entry.name).match(/^文件夹 (\d+)$/);
+        if (idMatch) maxFolderId = Math.max(maxFolderId, Number(idMatch[1]));
+        if (nameMatch) maxFolderNumber = Math.max(maxFolderNumber, Number(nameMatch[1]));
+        scan(entry.children || []);
+      });
+      scan(root.children);
+      nextFolderId = maxFolderId + 1;
+      nextFolderNumber = maxFolderNumber + 1;
+      return true;
+    }
+
     // [DIY新增-图层树状态模块] 按当前树结构计算节点的全局绘制索引，数组末项为最高层。
     function getLayerIndex(nodeId) {
       return getFlattenedNodeIds().indexOf(String(nodeId));
@@ -250,6 +287,8 @@
       rootId: root.id,
       syncNodes,
       getTree,
+      // [DIY新增-工程历史快照接口] 恢复图层文件夹结构。
+      restoreTree,
       // [DIY新增-场景重命名接口] 仅允许管理器更新根图层显示名称。
       renameRoot,
       getFlattenedNodeIds,
@@ -259,6 +298,7 @@
       createFolder,
       renameFolder,
       toggleFolder,
+      expandAncestorFolders,
       deleteFolder,
       canMoveEntry,
       moveEntry,

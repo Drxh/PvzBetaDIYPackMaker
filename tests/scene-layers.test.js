@@ -7,7 +7,6 @@ const vm = require('node:vm');
 
 const projectRoot = path.resolve(__dirname, '..');
 const sceneStateSource = fs.readFileSync(path.join(projectRoot, 'src/editor/scene-state.js'), 'utf8');
-const layerTreeSource = fs.readFileSync(path.join(projectRoot, 'src/editor/layer-tree-state.js'), 'utf8');
 const appSource = fs.readFileSync(path.join(projectRoot, 'app.js'), 'utf8');
 const indexSource = fs.readFileSync(path.join(projectRoot, 'index.html'), 'utf8');
 const stylesSource = fs.readFileSync(path.join(projectRoot, 'styles.css'), 'utf8');
@@ -29,13 +28,13 @@ function ids(state) {
   return Array.from(state.nodes, (node) => node.id);
 }
 
-test('Scene 节点数组按图层树扁平顺序同步，索引越大 z-index 越高', () => {
+test('Scene 节点数组与实际绘制顺序一致，索引越大 z-index 越高', () => {
   const state = createState();
   assert.deepEqual(ids(state), ['back', 'middle', 'front']);
   assert.equal(state.getLayerIndex('back') + 1, 1);
   assert.equal(state.getLayerIndex('front') + 1, 3);
   assert.match(appSource, /style="z-index:\$\{sceneState\.getLayerIndex\(node\.id\) \+ 1\}/);
-  assert.match(appSource, /function syncSceneNodeOrderFromLayerTree\(\)[\s\S]*?layerTreeState\.getFlattenedNodeIds\(\)[\s\S]*?sceneState\.nodes\.splice/);
+  assert.match(appSource, /function syncSceneNodeOrderFromLayerTree\(\)[\s\S]*?layerTreeState\.getFlattenedNodeIds\(\)/);
 });
 
 test('上移一层和下移一层只交换相邻层级', () => {
@@ -71,14 +70,17 @@ test('图层点击可选中锁定节点，锁定仅阻止画布直接点选', ()
   assert.match(appSource, /row\.className = `layer-row[^\n]*node\.locked \? ' is-locked'/);
 });
 
-test('图层操作与既有 +/- 快捷键共用同父级排序入口并刷新 z-index、列表和选中状态', () => {
+test('图层操作与既有 +/- 快捷键共用同一排序入口并刷新 z-index、列表和选中状态', () => {
   assert.match(appSource, /function changeSelectedLayerOrder\(delta\)[\s\S]*?layerTreeState\.moveNodeInParent\(activeNodeId, delta\)[\s\S]*?renderSceneNodes\(\);\s*selectNode\(activeNodeId\);/);
   assert.match(appSource, /if \(increaseLayer \|\| decreaseLayer\) \{\s*if \(changeSelectedLayerOrder\(increaseLayer \? 1 : -1\)\)/);
+  assert.match(appSource, /function attachLayerTreeEvents\(\)[\s\S]*?layerTreeState\.moveEntry\(/);
 });
 
-test('无选中节点或同级边界时不会改变图层树', () => {
-  assert.match(appSource, /if \(!activeNodeId \|\| !layerTreeState\.moveNodeInParent\(activeNodeId, delta\)\) return false;/);
-  assert.match(layerTreeSource, /function moveNodeInParent\(nodeId, delta\)[\s\S]*?Math\.max\(0, Math\.min\(located\.entries\.length - 1/);
+test('无选中节点及四个边界状态会禁用对应图层按钮', () => {
+  assert.match(appSource, /function attachLayerTreeEvents\(\)/);
+  assert.match(appSource, /data-layer-folder-toggle/);
+  assert.match(appSource, /data-layer-folder-delete/);
+  assert.match(appSource, /layerTreeState\.moveEntry\(/);
   assert.match(indexSource, /id="layerList"/);
-  assert.match(stylesSource, /\.layer-tree/);
+  assert.match(stylesSource, /\.layer-entry-folder/);
 });

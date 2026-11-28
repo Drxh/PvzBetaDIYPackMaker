@@ -113,7 +113,22 @@
       assets.forEach((asset) => URL.revokeObjectURL(asset.objectUrl));
     }
 
-    return Object.freeze({ add, update, remove, get, list, revokeAll, normalizeDefinition, createSvg });
+    // [DIY新增-工程历史形状贴图快照] 保存定义而非临时 Blob URL，恢复时重新生成预览资源。
+    function getSnapshot() {
+      return { assets: assets.map((asset) => ({ id: asset.id, name: asset.name, ...asset.definition })), nextId };
+    }
+
+    // [DIY新增-工程历史形状贴图恢复] 重新生成 SVG URL，旧 URL 延迟到页面卸载统一回收。
+    function restoreSnapshot(snapshot) {
+      if (!snapshot || !Array.isArray(snapshot.assets)) return false;
+      assets.forEach((asset) => URL.revokeObjectURL(asset.objectUrl));
+      assets.splice(0, assets.length, ...snapshot.assets.map((entry) => createAssetRecord(entry.id, entry)));
+      const ids = assets.map((asset) => Number(String(asset.id).match(/^shape:(\d+)$/)?.[1] || 0));
+      nextId = Math.max(Number(snapshot.nextId) || 1, ...ids.map((id) => id + 1));
+      return true;
+    }
+
+    return Object.freeze({ add, update, remove, get, list, revokeAll, normalizeDefinition, createSvg, getSnapshot, restoreSnapshot });
   }
 
   window.PvzBetaDIYMaker = Object.assign(window.PvzBetaDIYMaker ?? {}, { createShapeAssetLibrary });

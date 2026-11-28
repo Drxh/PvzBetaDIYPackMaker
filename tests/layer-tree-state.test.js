@@ -103,6 +103,24 @@ test('文件夹展开/折叠只改变面板状态，不影响画布扁平顺序'
   assert.deepEqual(flat(tree), before);
 });
 
+test('选中折叠文件夹内的节点会展开全部父文件夹，不改变图层顺序', () => {
+  const tree = createTree(['a', 'b', 'c']);
+  const outer = tree.createFolder();
+  const inner = tree.createFolder();
+  tree.moveEntry(inner.id, outer.id, 'inside');
+  tree.moveEntry('b', inner.id, 'inside');
+  tree.toggleFolder(outer.id);
+  tree.toggleFolder(inner.id);
+  const before = flat(tree);
+  assert.equal(tree.expandAncestorFolders('b'), true);
+  assert.deepEqual(flat(tree), before);
+  const outerSnapshot = tree.getTree().children.find((entry) => entry.id === outer.id);
+  const innerSnapshot = outerSnapshot.children.find((entry) => entry.id === inner.id);
+  assert.equal(outerSnapshot.expanded, true);
+  assert.equal(innerSnapshot.expanded, true);
+  assert.equal(tree.expandAncestorFolders('b'), false);
+});
+
 test('删除文件夹后子节点在原父级位置提升且保留顺序', () => {
   const tree = createTree(['a', 'b', 'c', 'd']);
   const folder = tree.createFolder();
@@ -157,6 +175,10 @@ test('扁平化节点顺序可直接映射为画布 z-index', () => {
 test('锁定节点仍可从图层面板定位，锁定只限制画布直接选择', () => {
   assert.match(appSource, /const clickedOnCanvas = Boolean\(nodeElement\?\.closest\('#sceneCards'\)\);\s*if \(clickedNode && \(!clickedOnCanvas \|\| !clickedNode\.locked\)\) selectNode\(clickedNode\.id\);/);
   assert.match(appSource, /row\.className = `layer-row[\s\S]*?node\.locked \? ' is-locked'/);
+  assert.match(appSource, /lockToggle\.dataset\.layerNodeLockToggle = node\.id/);
+  assert.match(appSource, /function toggleSceneNodeLock\(nodeId\)/);
+  assert.match(appSource, /toggleSceneNodeLock\(toggleLayerNodeLock\.dataset\.layerNodeLockToggle\)/);
+  assert.match(stylesSource, /\.layer-row-lock-toggle/);
 });
 
 test('+ / - 只调整当前节点直接父级内的顺序', () => {
@@ -217,6 +239,8 @@ test('Scene 渲染前使用图层树扁平顺序同步节点数组和 z-index', 
   assert.match(appSource, /data-layer-folder-toggle/);
   assert.match(appSource, /data-layer-folder-rename/);
   assert.match(appSource, /data-layer-folder-delete/);
+  assert.match(appSource, /layerTreeState\.expandAncestorFolders\(node\.id\)/);
+  assert.match(moduleSource, /function expandAncestorFolders\(entryId\)/);
   assert.match(appSource, /addLayerFolder\?\.addEventListener\('click'/);
   assert.match(appSource, /addEventListener\('dragstart'/);
   assert.match(appSource, /addEventListener\('dragover'/);

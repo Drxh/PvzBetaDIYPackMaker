@@ -124,6 +124,8 @@
       const status = elements.conditionExpressionStatus;
       elements.saveConditionEditor.disabled = !result.valid;
       elements.conditionExpression.setAttribute('aria-invalid', String(!result.valid));
+      // 历史恢复会在条件弹窗关闭时刷新变量引用；缺少提示节点不能阻断游标提交。
+      if (!status) return result;
       status.classList.toggle('is-valid', result.valid);
       status.classList.toggle('is-error', !result.valid);
       if (result.valid) {

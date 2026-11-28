@@ -214,7 +214,18 @@
       }
     }
 
-    return Object.freeze({ createDraft, setDraftImage, clearDraftImage, setDraftText, clearDraftText, addDraft, updateDraft, discardDraft, list, get, remove, revokeAll });
+    // [DIY新增-工程历史按钮控件快照] 保留控件配置与已有对象 URL 引用，不回收历史快照仍引用的贴图。
+    function getSnapshot() { return { components: structuredClone(components), nextId }; }
+
+    // [DIY新增-工程历史按钮控件恢复] 恢复已确认的按钮模板参数；不触碰编辑中的临时草稿。
+    function restoreSnapshot(snapshot) {
+      if (!snapshot || !Array.isArray(snapshot.components)) return false;
+      components.splice(0, components.length, ...structuredClone(snapshot.components));
+      nextId = Math.max(1, Number(snapshot.nextId) || 1);
+      return true;
+    }
+
+    return Object.freeze({ createDraft, setDraftImage, clearDraftImage, setDraftText, clearDraftText, addDraft, updateDraft, discardDraft, list, get, remove, revokeAll, getSnapshot, restoreSnapshot });
   }
 
   window.PvzBetaDIYMaker = Object.assign(window.PvzBetaDIYMaker ?? {}, { createButtonComponentLibrary });

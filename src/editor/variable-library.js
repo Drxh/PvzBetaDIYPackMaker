@@ -116,7 +116,23 @@
       return { entries: created.map((entry) => ({ ...entry })), error: null };
     }
 
-    return Object.freeze({ scopes: VARIABLE_SCOPES, typesForScope, list, get, save, saveBatch, remove });
+    // [DIY新增-工程历史变量快照] 仅复制现有 Save / Data / Config 会话变量，不定义任何导出格式。
+    function getSnapshot() {
+      return { scopes: Object.fromEntries(VARIABLE_SCOPES.map((scope) => [scope, list(scope)])), nextId };
+    }
+
+    // [DIY新增-工程历史变量恢复] 原地恢复变量分区与自增 ID，供工程历史撤回/重做使用。
+    function restoreSnapshot(snapshot) {
+      if (!snapshot?.scopes) return false;
+      VARIABLE_SCOPES.forEach((scope) => {
+        const entries = Array.isArray(snapshot.scopes[scope]) ? snapshot.scopes[scope] : [];
+        entriesByScope.set(scope, entries.map((entry) => Object.freeze({ ...entry })));
+      });
+      nextId = Math.max(1, Number(snapshot.nextId) || 1);
+      return true;
+    }
+
+    return Object.freeze({ scopes: VARIABLE_SCOPES, typesForScope, list, get, save, saveBatch, remove, getSnapshot, restoreSnapshot });
   }
 
   window.PvzBetaDIYMaker = Object.assign(window.PvzBetaDIYMaker ?? {}, { createVariableLibrary });

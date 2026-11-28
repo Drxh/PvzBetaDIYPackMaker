@@ -58,7 +58,18 @@
       return index === -1 ? null : components.splice(index, 1)[0];
     }
 
-    return Object.freeze({ add, list, get, update, remove });
+    // [DIY新增-工程历史文字控件快照] 记录已确认的文字控件内容和样式。
+    function getSnapshot() { return { components: structuredClone(components), nextId }; }
+
+    // [DIY新增-工程历史文字控件恢复] 恢复文字控件资源配置，不更改运行时 JSON。
+    function restoreSnapshot(snapshot) {
+      if (!snapshot || !Array.isArray(snapshot.components)) return false;
+      components.splice(0, components.length, ...snapshot.components.map((entry) => Object.freeze({ ...entry, style: Object.freeze({ ...(entry.style || {}) }) })));
+      nextId = Math.max(1, Number(snapshot.nextId) || 1);
+      return true;
+    }
+
+    return Object.freeze({ add, list, get, update, remove, getSnapshot, restoreSnapshot });
   }
 
   window.PvzBetaDIYMaker = Object.assign(window.PvzBetaDIYMaker ?? {}, { createFontComponentLibrary });
