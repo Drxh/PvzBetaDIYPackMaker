@@ -3230,19 +3230,19 @@ function renderResourceRoot() {
 //   // [DIY修正-场景管理菜单刷新] 场景切换、新增或改名后同步所有场景的重命名入口。
 //   renderSceneManagementMenu();
 // }
-// 
+//
 // // [DIY修正-场景管理菜单渲染] 无内置场景例外，所有场景行都提供相同的重命名按钮。
 // function renderSceneManagementMenu() {
 //   if (!elements.sceneManagementList) return;
 //   const rows = sceneManager.getScenes().map((scene) => {
 //     const row = document.createElement('div');
 //     row.className = 'scene-management-row';
-// 
+//
 //     const name = document.createElement('span');
 //     name.className = 'scene-management-name';
 //     name.textContent = scene.name;
 //     row.append(name);
-// 
+//
 //     // [DIY停用-初始场景专属标记] 旧逻辑仅为 Page01 显示“内置”，造成菜单无编辑入口。
 //     /*
 //     if (scene.isBuiltin) {
@@ -3266,7 +3266,7 @@ function renderResourceRoot() {
 //   });
 //   elements.sceneManagementList.replaceChildren(...rows);
 // }
-// 
+//
 
 // [DIY调整-合并场景下拉标题] 触发器只显示当前场景名称；场景列表和管理按钮位于同一浮层。
 function renderSceneSelector() {
@@ -3537,7 +3537,7 @@ function submitSceneCreate() {
 //     }
 //     switchActiveScene(elements.sceneSelect.value);
 //   });
-// 
+//
 //   // [DIY新增-场景管理菜单事件] 使用事件委托打开对应场景的重命名弹窗。
 //   elements.sceneManagementList?.addEventListener('click', (event) => {
 //     const renameButton = event.target.closest('[data-rename-scene]');
