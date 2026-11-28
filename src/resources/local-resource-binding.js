@@ -67,14 +67,6 @@ async function loadPreviewForResource(resource, binding) {
   });
 }
 
-async function hasAnyImageFile(binding) {
-  if (binding.imagesFiles) return binding.imagesFiles.length > 0;
-  for await (const entry of binding.imagesDirectoryHandle.values()) {
-    if (entry.kind === 'file') return true;
-  }
-  return false;
-}
-
 async function loadBoundResources(binding) {
   const xmlFile = binding?.resourcesXmlFile ?? (binding?.resourcesXmlHandle && await binding.resourcesXmlHandle.getFile());
   if (!xmlFile || (!binding.imagesFiles && !binding.imagesDirectoryHandle)) {
@@ -85,12 +77,14 @@ async function loadBoundResources(binding) {
     throw new Error('选择的不是 XML 文件。');
   }
   const resolvedBinding = await resolveImagesDirectory(binding);
-  if (!(await hasAnyImageFile(resolvedBinding))) {
+  // 资源目录可能含大量贴图。只遍历一次建立索引，避免“先检查非空、再索引”
+  // 连续读取两遍目录导致启动扫描长时间卡在“检查中”。
+  const imageFileIndex = await buildImageFileIndex(resolvedBinding);
+  if (imageFileIndex.size === 0) {
     throw new Error('选择的 images 文件夹为空，或无法读取。');
   }
 
   const manifest = parseResourceManifest(await xmlFile.text());
-  const imageFileIndex = await buildImageFileIndex(resolvedBinding);
 
   return Object.freeze({ manifest, binding: Object.freeze({ ...resolvedBinding, imageFileIndex }) });
 }
