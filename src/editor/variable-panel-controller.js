@@ -7,6 +7,8 @@
     clearSearch,
     showControls,
     setResourceBindingVisibility,
+    captureHistory,
+    onMutation,
   }) {
     let activePanel = 'controls';
     let activeVariableScope = null;
@@ -18,6 +20,12 @@
       document.querySelectorAll('[data-left-panel-tab]').forEach((tab) => {
         tab.classList.toggle('is-active', tab.dataset.leftPanelTab === activePanel);
       });
+      const isLevelsPanel = activePanel === 'levels';
+      // [DIY预留-关卡页签] 关卡暂时只是创建入口；切换时隐藏资源 UI，防止控件内容残留在关卡页内。
+      elements.assetSearchBox.hidden = isLevelsPanel;
+      elements.assetSectionTitle.hidden = isLevelsPanel;
+      elements.assetList.hidden = isLevelsPanel;
+      elements.levelPanel.hidden = !isLevelsPanel;
       elements.assetSearch.placeholder = activePanel === 'variables'
         ? '筛选变量（支持拼音首字母）'
         : '筛选控件（支持拼音；"名称" 精确匹配）';
@@ -47,6 +55,14 @@
       clearSearch();
       syncTabs();
       renderVariableScopes();
+    }
+
+    function showLevelsPanel() {
+      activePanel = 'levels';
+      activeVariableScope = null;
+      clearSearch();
+      setResourceBindingVisibility(false);
+      syncTabs();
     }
 
     function renderVariableScopes() {
@@ -239,7 +255,9 @@
 
     function saveEditor() {
       if (!activeVariableScope) return;
+      const historyBefore = captureHistory?.();
       const didBatchCreate = batchCreateMode && !editingVariableId;
+      const wasEditing = Boolean(editingVariableId);
       const result = didBatchCreate
         ? variableLibrary.saveBatch(activeVariableScope, {
           name: elements.variableEditorName.value,
@@ -268,8 +286,14 @@
       }
       const savedCallback = onEditorSaved;
       onEditorSaved = null;
+      const historyLabel = didBatchCreate
+        ? `批量新增变量 ${activeVariableScope} ${savedEntries.length} 个`
+        : `${wasEditing ? '修改' : '新增'}变量 ${activeVariableScope}.${savedEntries[0].name}`;
+      onMutation?.(historyBefore, { historyLabel });
+      // 从按钮动作窗口打开变量编辑器时，不能把外部左栏强制切换成变量树；仅当前本来就在变量页才重绘。
+      if (activePanel === 'variables') renderVariableScopes();
       elements.variableEditorDialog.close();
-      renderVariableScopes();
+      // 先通知历史，再回填动作草稿：动作窗口关闭时可得到“新增变量 → 修改按钮动作”的正确时间线。
       savedCallback?.(didBatchCreate ? savedEntries : savedEntries[0]);
     }
 
@@ -277,6 +301,7 @@
       const leftPanelTab = event.target.closest('[data-left-panel-tab]');
       if (leftPanelTab) {
         if (leftPanelTab.dataset.leftPanelTab === 'variables') showVariablesPanel();
+        else if (leftPanelTab.dataset.leftPanelTab === 'levels') showLevelsPanel();
         else showControlsPanel();
       }
       const addVariable = event.target.closest('[data-add-variable]');
@@ -285,13 +310,19 @@
       if (editVariable) openEditor(editVariable.dataset.editVariableScope, editVariable.dataset.editVariable);
       const deleteVariable = event.target.closest('[data-delete-variable]');
       if (deleteVariable) {
-        variableLibrary.remove(deleteVariable.dataset.deleteVariableScope, deleteVariable.dataset.deleteVariable);
-        renderVariableScopes();
+        const historyBefore = captureHistory?.();
+        const scope = deleteVariable.dataset.deleteVariableScope;
+        const entry = variableLibrary.get(scope, deleteVariable.dataset.deleteVariable);
+        if (variableLibrary.remove(scope, deleteVariable.dataset.deleteVariable)) {
+          renderVariableScopes();
+          onMutation?.(historyBefore, { historyLabel: `删除变量 ${scope}.${entry?.name || '未命名'}` });
+        }
       }
       if (event.target.closest('[data-close-variable-editor]')) elements.variableEditorDialog.close();
     }
 
     function handleSearch() {
+      if (activePanel === 'levels') return true;
       if (activePanel !== 'variables') return false;
       renderVariableScopes();
       return true;
@@ -309,9 +340,20 @@
       });
     }
 
+    // [DIY新增-工程历史变量面板刷新] 撤回/重做后只重绘当前变量视图，不改变左侧当前页签。
+    function refresh() {
+      if (activePanel === 'variables') {
+        renderVariableScopes();
+        return true;
+      }
+      return false;
+    }
+
     return Object.freeze({
       syncTabs,
+      refresh,
       showControlsPanel,
+      showLevelsPanel,
       openEditor,
       handleClick,
       handleSearch,

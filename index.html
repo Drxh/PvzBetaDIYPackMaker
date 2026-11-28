@@ -10,15 +10,17 @@
     <!-- <link rel="stylesheet" href="styles.css?v=20261123-172200" /> -->
     <!-- <link rel="stylesheet" href="styles.css?v=20261123-172200" /> -->
   <!-- [DIY新增-图层拖放与文件夹样式] 当前样式包含图层拖放反馈和文件夹操作控件。 -->
-  <link rel="stylesheet" href="styles.css?v=20261123-175210" />
+  <link rel="stylesheet" href="styles.css?v=20261126-141900" />
   </head>
   <body>
     <main class="app-shell">
       <header class="topbar">
         <div class="brand"><span class="brand-mark">β</span><span>DIY Pack Maker</span><small>Scenes 编辑器</small></div>
-        <div class="project-name"><span class="status-dot" id="resourceStatusDot"></span>未命名 DIY 包 <span class="divider"></span><span id="resourceStatus">正在检查本地资源…</span></div>
+        <div class="project-name"><span class="status-dot" id="resourceStatusDot"></span><span id="projectDisplayName">未命名 DIY 包</span><span class="divider"></span><span id="projectSaveStatus">未保存</span><span class="divider"></span><span id="resourceStatus">正在检查本地资源…</span></div>
         <div class="top-actions">
-          <button class="toolbar-button" type="button">保存</button>
+          <button class="toolbar-button" id="newProject" type="button">新建工程</button>
+          <button class="toolbar-button" id="saveProject" type="button">保存工程</button>
+          <button class="toolbar-button" id="openProject" type="button">读取工程</button>
           <button class="toolbar-button primary" type="button">导出 DLL</button>
           <button class="theme-switch" id="themeSwitch" type="button" aria-label="切换浅色或深色主题">
             <span class="sun">☼</span><span class="theme-slider"></span><span class="moon">☾</span>
@@ -28,14 +30,22 @@
 
       <section class="workspace">
         <aside class="asset-panel">
-          <!-- 控件与变量为左侧同级页面；变量页只呈现已确认的 Save / Data / Config 三个分区。 -->
+          <!-- 控件、变量与关卡为左侧同级页面；关卡当前只预留入口，不擅自定义关卡数据格式。 -->
           <div class="panel-heading panel-tabs" aria-label="左侧内容切换">
             <button class="panel-tab is-active" type="button" data-left-panel-tab="controls">控件</button>
             <button class="panel-tab" type="button" data-left-panel-tab="variables">变量</button>
+            <button class="panel-tab" type="button" data-left-panel-tab="levels">关卡</button>
           </div>
-          <label class="search"><span>⌕</span><input id="assetSearch" type="search" placeholder="筛选控件（支持拼音；&quot;名称&quot; 精确匹配）" autocomplete="off" /></label>
+          <label class="search" id="assetSearchBox"><span>⌕</span><input id="assetSearch" type="search" placeholder="筛选控件（支持拼音；&quot;名称&quot; 精确匹配）" autocomplete="off" /></label>
           <div class="asset-section-title" id="assetSectionTitle">控件目录</div>
           <div class="asset-list" id="assetList"></div>
+          <!-- [DIY预留-关卡入口] 本版仅提供关卡页签和创建入口；未定义关卡模型、弹窗或导出语义前不得接入创建行为。 -->
+          <section class="level-panel" id="levelPanel" hidden aria-label="关卡">
+            <div class="asset-section-title">关卡</div>
+            <button class="level-create-entry" id="createLevelEntry" type="button">＋ 新增关卡</button>
+            <div class="level-list" id="levelList" aria-live="polite"></div>
+            <p class="level-panel-empty" id="levelPanelEmpty">创建的关卡会显示在这里</p>
+          </section>
           <section class="resource-binding" id="resourceBinding" aria-live="polite"><b>本地资源</b><small id="resourceBindingDetail">检查 resources.xml 与 images…</small><button id="recheckResources" type="button">重新检查</button></section>
         </aside>
 
@@ -109,12 +119,17 @@
 
         <aside class="inspector-panel">
           <section class="properties-pane">
-            <div class="panel-heading"><span>属性</span><button class="icon-button" type="button" title="折叠属性">•••</button></div>
+            <!-- [DIY新增-属性与工程历史页签] 页签只切换上半属性内容，下方图层区域保持独立。 -->
+            <div class="panel-heading panel-tabs" role="tablist" aria-label="属性面板">
+              <button class="panel-tab is-active" id="inspectorPropertiesTab" type="button" role="tab" aria-selected="true" aria-controls="propertyEditorContent" data-inspector-tab="properties">属性</button>
+              <button class="panel-tab" id="inspectorHistoryTab" type="button" role="tab" aria-selected="false" aria-controls="projectHistoryContent" data-inspector-tab="history">历史记录</button>
+            </div>
+            <div id="propertyEditorContent" role="tabpanel" aria-labelledby="inspectorPropertiesTab">
             <div class="selection-label"><span class="selection-icon">▣</span><div><b id="selectedName">未选中节点</b><small id="selectedType">Scene 节点</small></div><button class="selection-node-edit" id="editSelectedButton" type="button" hidden disabled aria-label="编辑画布按钮" title="编辑画布按钮">✎</button><button class="selection-lock" id="nodeLockToggle" type="button" disabled aria-label="锁定节点" title="锁定节点">🔓</button></div>
             <div class="property-group" id="nodeBasicProperties">
             <h3>基础</h3>
             <label>节点名称<input id="nodeName" value="" /></label>
-            <label class="button-component-reference" id="buttonComponentReferenceField" hidden>控件来源<button id="buttonComponentReference" type="button" disabled title="定位到左侧按钮控件"></button></label>
+            <label class="button-component-reference" id="buttonComponentReferenceField" hidden><span id="buttonComponentReferenceLabel">控件来源</span><button id="buttonComponentReference" type="button" disabled title="定位到左侧按钮控件"></button></label>
             <label>可见条件<select id="visibleConditionMode"><option value="true">true</option><option value="false">false</option><option value="condition">条件体</option></select></label>
             <button class="condition-editor-open" id="openConditionEditor" type="button" hidden>ƒx 编辑条件体</button>
             <label id="disabledConditionField" hidden>禁用条件<select id="disabledConditionMode"><option value="true">true</option><option value="false" selected>false</option><option value="condition">条件体</option></select></label>
@@ -135,7 +150,15 @@
             <!-- 贴图节点不承载点击动作；按钮与文字的交互能力后续分别完善。 -->
             <div class="property-group" id="nodeInteractionProperties">
             <h3>交互</h3>
-            <label>点击动作<input id="actionValue" type="text" autocomplete="off" placeholder="输入点击动作" /></label>
+            <!-- [DIY新增-按钮动作入口] 动作编辑只属于画布按钮；当前弹窗仅搭建编辑界面，不写入节点、JSON 或运行时。 -->
+            <label>点击动作<button class="button-action-open" id="openButtonActionEditor" type="button"><span id="actionValue">暂无动作</span><i>编辑</i></button></label>
+            </div>
+            </div>
+            <!-- [DIY新增-工程历史列表容器] 仅替换属性编辑区，不移动或重建下方图层面板。 -->
+            <div id="projectHistoryContent" class="project-history-content" role="tabpanel" aria-labelledby="inspectorHistoryTab" hidden>
+              <div id="projectHistoryList" class="project-history-list" aria-live="polite">
+                <p class="project-history-empty">暂无工程记录</p>
+              </div>
             </div>
           </section>
           <section class="right-layer-stack">
@@ -153,8 +176,33 @@
         <p id="resourceDialogMessage">需要同时选择 resources.xml 和 images 文件夹，才能读取 DDImage 对应图片。</p>
         <div class="binding-choice"><span><b>resources.xml</b><small id="selectedXmlFile">尚未选择</small></span><button id="chooseXml" type="button">选择 XML</button></div>
         <div class="binding-choice"><span><b>images 文件夹</b><small id="selectedImagesDirectory">尚未选择</small></span><button id="chooseImagesDirectory" type="button">选择文件夹</button></div>
-        <div class="dialog-actions"><button value="close" type="submit">稍后</button><button id="reloadBoundResources" class="primary" type="button" disabled>加载并重新检查</button><button id="muteResourceWarning" type="button">不再提醒</button></div>
+        <div class="dialog-actions"><button value="close" type="submit">稍后</button><button id="reloadBoundResources" class="primary" type="button" disabled>加载并重新检查</button></div>
       </form>
+    </dialog>
+    <!-- [DIY预留-关卡编辑] 胜利后变量设置仅保存浏览器编辑会话，运行时与导出语义后续再接入。 -->
+    <dialog class="level-create-dialog level-edit-dialog" id="levelEditDialog" aria-labelledby="levelEditTitle">
+      <section class="level-create-shell">
+        <header class="level-create-header">
+          <div><h2 id="levelEditTitle">编辑关卡</h2><p id="levelEditName"></p></div>
+          <button class="button-component-close" id="closeLevelEdit" type="button" aria-label="关闭">×</button>
+        </header>
+        <section class="level-edit-body">
+          <section class="level-edit-file">
+            <b>关卡文件</b>
+            <small id="levelEditCurrentFile"></small>
+            <button id="chooseLevelReplacement" type="button">替换βdiy文件</button>
+            <p class="level-file-status" id="levelReplacementStatus" aria-live="polite">尚未选择替换文件</p>
+          </section>
+          <section class="level-edit-victory-actions">
+            <header><b>关卡胜利后设置的变量</b><button id="addLevelVictoryAction" type="button">＋ 新增设置变量</button></header>
+            <div class="level-victory-action-list" id="levelEditVictoryActionList"></div>
+          </section>
+        </section>
+        <footer class="level-create-footer">
+          <button id="cancelLevelEdit" type="button">取消</button>
+          <button class="primary" id="confirmLevelReplacement" type="button" disabled>替换文件</button>
+        </footer>
+      </section>
     </dialog>
     <dialog class="resource-dialog scene-create-dialog" id="sceneCreateDialog" aria-labelledby="sceneCreateTitle">
       <form id="sceneCreateForm">
@@ -207,10 +255,46 @@
       <section class="condition-editor-shell">
         <header><div><h2 id="conditionEditorTitle">条件体</h2><p>可供所有控件复用的逻辑条件</p></div><button type="button" class="button-component-close" data-close-condition-editor aria-label="关闭条件编辑器">×</button></header>
         <div class="condition-editor-body">
-          <section class="condition-expression-panel"><label for="conditionExpression">条件表达式</label><div class="condition-expression-input"><textarea id="conditionExpression" rows="3" spellcheck="false" placeholder="例如：(Save.A + Save.B) > 5"></textarea><div class="condition-autocomplete" id="conditionAutocomplete" hidden></div></div><small>支持数值四则运算、比较和逻辑运算。</small></section>
+          <section class="condition-expression-panel"><label for="conditionExpression">条件表达式</label><div class="condition-expression-input"><textarea id="conditionExpression" rows="3" spellcheck="false" placeholder="例如：(Save.A + Save.B) > 5"></textarea><div class="condition-autocomplete" id="conditionAutocomplete" hidden></div></div><small id="conditionExpressionStatus" aria-live="polite">支持数值四则运算、比较和逻辑运算。</small></section>
           <section class="condition-builder-panel"><div class="condition-builder-heading"><h3>变量与运算</h3><small>点击变量或运算符插入到输入位置</small></div><div class="condition-operator-list" id="conditionOperatorList"><button type="button" data-condition-token=" && ">且 &&</button><button type="button" data-condition-token=" || ">或 ||</button><button type="button" data-condition-token=" !">非 !</button><button type="button" data-condition-token=" + ">加 +</button><button type="button" data-condition-token=" - ">减 −</button><button type="button" data-condition-token=" * ">乘 ×</button><button type="button" data-condition-token=" / ">除 ÷</button><button type="button" data-condition-token=" > ">大于 &gt;</button><button type="button" data-condition-token=" >= ">大于等于 ≥</button><button type="button" data-condition-token=" < ">小于 &lt;</button><button type="button" data-condition-token=" <= ">小于等于 ≤</button><button type="button" data-condition-token=" == ">等于 ==</button><button type="button" data-condition-token="( ">(</button><button type="button" data-condition-token=" )">)</button></div><div class="condition-variable-list" id="conditionVariableList"></div></section>
         </div>
         <footer><button type="button" data-close-condition-editor>取消</button><button type="button" class="variable-editor-save" id="saveConditionEditor">应用条件</button></footer>
+      </section>
+    </dialog>
+    <!-- [DIY预留-按钮混合动作] 这里只保存编辑器内的动作草稿；运行时语义与导出 JSON 尚未定义，不能将这些临时字段当作协议。 -->
+    <dialog class="button-action-dialog" id="buttonActionEditorDialog" aria-labelledby="buttonActionEditorTitle">
+      <section class="button-action-shell">
+        <header>
+          <div><h2 id="buttonActionEditorTitle">点击动作</h2><p>按钮被点击后按顺序执行</p></div>
+          <div class="button-action-header-tools">
+            <div class="button-action-add-wrap">
+              <button id="addButtonAction" class="button-action-add" type="button" aria-expanded="false">＋ 新增动作</button>
+              <div class="button-action-type-menu" id="buttonActionTypeMenu" hidden>
+                <button type="button" data-button-action-type="设置场景">设置场景</button>
+                <button type="button" data-button-action-type="设置默认场景">设置默认场景</button>
+                <button type="button" data-button-action-type="设置变量">设置变量</button>
+                <button type="button" data-button-action-type="弹出信息">弹出信息</button>
+                <button type="button" data-button-action-type="进入关卡">进入关卡</button>
+              </div>
+            </div>
+            <button class="button-component-close" type="button" data-close-button-action-editor aria-label="关闭动作编辑器">×</button>
+          </div>
+        </header>
+        <div class="button-action-body">
+          <p class="button-action-validation-message" id="buttonActionValidationMessage" role="alert" hidden></p>
+          <div class="button-action-list" id="buttonActionPreviewList" aria-live="polite"></div>
+          <p class="button-action-empty" id="buttonActionPreviewEmpty">尚未添加动作</p>
+          <nav class="button-action-pagination" id="buttonActionPagination" aria-label="动作预览分页" hidden>
+            <button id="previousButtonActionPage" type="button" aria-label="上一页">‹</button>
+            <span id="buttonActionPageStatus">1 / 1</span>
+            <button id="nextButtonActionPage" type="button" aria-label="下一页">›</button>
+          </nav>
+          <section class="button-action-variable-picker" id="buttonActionVariablePicker" hidden aria-label="选择变量">
+            <header><b>选择变量</b><button id="closeButtonActionVariablePicker" type="button" aria-label="关闭变量选择">×</button></header>
+            <div id="buttonActionVariablePickerList"></div>
+          </section>
+        </div>
+        <footer><button type="button" data-close-button-action-editor>关闭</button></footer>
       </section>
     </dialog>
     <!-- [DIY停用-按钮编辑器旧版占位] 保留第一阶段蓝色占位弹窗源码，当前由下方正式参数布局替代。 -->
@@ -685,6 +769,40 @@
         <footer><button type="button" data-close-variable-editor>取消</button><button type="button" class="variable-editor-save" id="saveVariableEditor">保存变量</button></footer>
       </section>
     </dialog>
+    <!-- [DIY预留-关卡目录读取] 本阶段只保留本地会话中的目录名称/文件数，未定义关卡 JSON 或 DLL 导出格式。 -->
+    <dialog class="level-create-dialog" id="levelCreateDialog" aria-labelledby="levelCreateTitle">
+      <section class="level-create-shell">
+        <header class="level-create-header">
+          <div><h2 id="levelCreateTitle">新增关卡</h2><p>从本地目录读取关卡来源</p></div>
+          <button class="button-component-close" id="closeLevelCreate" type="button" aria-label="关闭">×</button>
+        </header>
+        <div class="level-create-tabs" role="tablist" aria-label="新增关卡方式">
+          <button class="is-active" type="button" role="tab" aria-selected="true" data-level-create-page="file">从文件读取</button>
+          <button type="button" role="tab" aria-selected="false" data-level-create-page="new" disabled title="新增关卡功能待开发">新增（待开发）</button>
+        </div>
+        <section class="level-create-page" data-level-create-page-content="file">
+          <div class="level-file-drop" id="levelFileDrop">
+            <b>拖入关卡文件</b>
+            <small>或在文件资源管理器中选择一个关卡文件</small>
+            <button id="chooseLevelFile" type="button">选择文件</button>
+          </div>
+          <!-- [DIY预留-新增关卡胜利变量] 新增与编辑统一使用变量设置草稿；运行时与导出语义后续再接入。 -->
+          <section class="level-create-victory-actions">
+            <header><b>关卡胜利后设置的变量</b><button id="addNewLevelVictoryAction" type="button">＋ 新增设置变量</button></header>
+            <div class="level-victory-action-list" id="levelCreateVictoryActionList"></div>
+          </section>
+          <p class="level-file-status" id="levelFileStatus" aria-live="polite">尚未选择关卡文件</p>
+        </section>
+        <section class="level-create-page level-create-pending" data-level-create-page-content="new" hidden>
+          <b>新增关卡功能待开发</b>
+          <p>后续确认关卡数据、参数与导出规则后再开放。</p>
+        </section>
+        <footer class="level-create-footer">
+          <button id="cancelLevelCreate" type="button">取消</button>
+          <button class="primary" id="confirmLevelFile" type="button" disabled>添加</button>
+        </footer>
+      </section>
+    </dialog>
     <!-- 按钮状态贴图只能从制作器已加载的“贴图”资源中选择，不调用外部文件选择器。 -->
     <dialog class="button-resource-picker-dialog" id="buttonResourcePickerDialog" aria-labelledby="buttonResourcePickerTitle">
       <section class="button-resource-picker-shell">
@@ -702,27 +820,54 @@
         <footer class="button-resource-picker-footer"><span>仅显示左侧“贴图”资源区可用的素材</span><button type="button" data-close-button-resource-picker>取消</button></footer>
       </section>
     </dialog>
+    <!-- [DIY工程文件] 保存与读取只处理制作器快照；资源目录绑定和撤回历史不写入工程 JSON。 -->
+    <dialog class="project-file-dialog" id="projectLoadConfirmDialog" aria-labelledby="projectLoadConfirmTitle">
+      <section class="project-file-shell project-file-confirm-shell">
+        <header><div><h2 id="projectLoadConfirmTitle">读取工程</h2><p>当前未保存的修改将被替换</p></div></header>
+        <p>确定读取所选工程文件吗？</p>
+        <footer><button id="cancelProjectLoad" type="button">取消</button><button class="primary" id="confirmProjectLoad" type="button">读取工程</button></footer>
+      </section>
+    </dialog>
+    <dialog class="project-file-dialog" id="projectNewConfirmDialog" aria-labelledby="projectNewConfirmTitle">
+      <section class="project-file-shell project-file-confirm-shell">
+        <header><div><h2 id="projectNewConfirmTitle">新建工程</h2><p>当前工程有未保存的修改</p></div></header>
+        <p>是否先保存当前工程，再新建一个空工程？</p>
+        <footer><button id="cancelProjectNew" type="button">取消</button><button id="discardProjectNew" type="button">不保存并新建</button><button class="primary" id="saveProjectNew" type="button">保存并新建</button></footer>
+      </section>
+    </dialog>
+    <dialog class="project-file-dialog" id="projectFileMessageDialog" aria-labelledby="projectFileMessageTitle">
+      <section class="project-file-shell project-file-confirm-shell">
+        <header><div><h2 id="projectFileMessageTitle">工程文件提示</h2></div><button id="closeProjectFileMessage" type="button" aria-label="关闭">×</button></header>
+        <p id="projectFileMessageText"></p>
+        <footer><button class="primary" id="confirmProjectFileMessage" type="button">知道了</button></footer>
+      </section>
+    </dialog>
     <input id="xmlFileInput" type="file" accept=".xml,text/xml,application/xml" hidden />
     <input id="imagesDirectoryInput" type="file" webkitdirectory multiple hidden />
+    <input id="levelFileInput" type="file" accept=".βdiy,.diy" hidden />
+    <input id="levelReplacementFileInput" type="file" accept=".βdiy,.diy" hidden />
     <input id="customImageInput" type="file" accept="image/*" multiple hidden />
+    <input id="projectFileInput" type="file" accept=".pvzdiyproject.json" hidden />
     <input id="customFontInput" type="file" accept=".ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff,font/woff2" hidden />
     <script src="https://cdn.jsdelivr.net/npm/pinyin-pro@3.29.5/dist/index.js"></script>
     <script src="src/resources/ddimage-catalog.js?v=20261110-8"></script>
     <script src="src/resources/resource-manifest.js?v=20261110-8"></script>
-    <script src="src/resources/local-resource-binding.js?v=20261110-8"></script>
+    <script src="src/resources/local-resource-binding.js?v=20261125-155500"></script>
     <script src="src/resources/resource-binding-store.js?v=20261110-8"></script>
-    <script src="src/resources/custom-asset-library.js?v=20261112-13"></script>
+    <script src="src/resources/custom-asset-library.js?v=20261127-101500"></script>
     <!-- 矩形 SVG 修复内部非等比映射；保留旧缓存引用。 -->
     <!-- <script src="src/resources/shape-asset-library.js?v=20261113-1"></script> -->
-    <script src="src/resources/shape-asset-library.js?v=20261113-2"></script>
+    <script src="src/resources/shape-asset-library.js?v=20261124-005640"></script>
     <script src="src/resources/custom-font-library.js?v=20261112-1"></script>
     <script src="src/resources/system-font-catalog.js?v=20261112-2"></script>
     <script src="src/search/pinyin-resource-search.js?v=20261111-1"></script>
+    <!-- [DIY预留-βdiy文件校验] 当前供浏览器端关卡文件导入使用；不改变读取器工程或导出格式。 -->
+    <script src="src/validation/beta-diy-file-validator.js?v=20261125-163500"></script>
     <script src="src/editor/scene-state.js?v=20261115-7"></script>
     <!-- [DIY新增-图层文件夹与拖放排序] 图层树仅管理编辑器面板组织，不扩展 Scene JSON。 -->
-    <script src="src/editor/layer-tree-state.js?v=20261123-161319"></script>
+    <script src="src/editor/layer-tree-state.js?v=20261124-034600"></script>
     <!-- [DIY新增-Scenes 场景管理] 场景列表、命名校验/重命名、批量新增和独立场景状态由专用模块管理。 -->
-    <script src="src/editor/scene-manager-state.js?v=20261123-175210"></script>
+    <script src="src/editor/scene-manager-state.js?v=20261124-005640"></script>
     <!-- [DIY新增-Scenes 事件控制器] 独立负责菜单按钮、冒泡阻断与弹层可见状态。 -->
     <script src="src/editor/scene-menu-controller.js?v=20261123-175210"></script>
     <script src="src/editor/control-alignment-snapper.js?v=20261111-2"></script>
@@ -731,18 +876,22 @@
     <!-- [DIY新增-按钮编辑弹窗] 保留旧版脚本引用作为回退记录；新版本包含按钮弹窗打开逻辑。 -->
     <!-- [DIY新增-按钮控件库模块] 管理按钮控件草稿、四种状态贴图及本次编辑会话中的资源对象。 -->
     <!-- <script src="src/editor/button-component-library.js?v=20261113-2"></script> -->
-    <script src="src/editor/button-component-library.js?v=20261113-3"></script>
+    <script src="src/editor/button-component-library.js?v=20261124-005640"></script>
   <script src="src/editor/button-child-layer-manager.js?v=20261113-1"></script>
     <!-- 图片子图层独立缩放计算，不复用文字布局或全局 Scene 变换。 -->
     <script src="src/editor/button-child-image-transform.js?v=20261113-1"></script>
     <!-- 统一按钮编辑器与场景画布的子控件绘制层级，避免相邻层发生同级覆盖。 -->
     <script src="src/editor/button-layer-render-order.js?v=20261113-1"></script>
     <script src="src/editor/button-component-geometry.js?v=20261113-1"></script>
-    <script src="src/editor/variable-library.js?v=20261114-10"></script>
-    <script src="src/editor/condition-editor.js?v=20261115-5"></script>
+    <script src="src/editor/variable-library.js?v=20261124-005640"></script>
+    <!-- 条件编辑器运行时依赖独立校验器；必须先加载，否则历史恢复刷新变量引用会中断。 -->
+    <script src="src/editor/condition-validator.js?v=20261124-030300"></script>
+  <script src="src/editor/condition-editor.js?v=20261124-030500"></script>
     <!-- 变量树与编辑弹窗独立于场景与资源面板，避免继续堆入主脚本。 -->
-    <script src="src/editor/variable-panel-controller.js?v=20261115-5"></script>
-    <script src="src/editor/font-component-library.js?v=20261112-2"></script>
+    <script src="src/editor/variable-panel-controller.js?v=20261124-033100"></script>
+    <!-- [DIY新增-关卡面板] 目录拖入检测和关卡临时列表独立管理，不写入工程 JSON。 -->
+    <script src="src/editor/level-panel-controller.js?v=20261126-141900"></script>
+    <script src="src/editor/font-component-library.js?v=20261124-005640"></script>
     <script src="src/editor/text-component-preview.js?v=20261112-4"></script>
     <!-- [DIY新增-按钮控件制作器] 保留上一版 app.js 引用，当前控件制作器使用新缓存版本。 -->
     <!-- <script src="app.js?v=20261123-172200"></script> -->
@@ -751,6 +900,14 @@
   <!-- <script src="app.js?v=20261123-172200"></script> -->
   <!-- <script src="app.js?v=20261123-172200"></script> -->
   <!-- [DIY新增-图层拖放与文件夹分组] 当前主脚本接入图层树 UI 和拖放事件。 -->
-  <script src="app.js?v=20261123-175210"></script>
+  <!-- [DIY新增-工程历史恢复协调模块] 恢复场景/图层/变量/控件状态并返回最新模型引用。 -->
+  <script src="src/editor/project-history-restore.js?v=20261124-014347"></script>
+  <!-- [DIY新增-工程历史资源面板刷新模块] 按快照差异局部刷新资源目录，避免原生贴图 DOM 重建。 -->
+  <script src="src/editor/project-history-resource-refresh.js?v=20261124-014347"></script>
+  <!-- [DIY调整-工程历史状态模块] 独立管理不可变快照、撤回/重做和历史分支。 -->
+  <script src="src/editor/project-history-state.js?v=20261124-030300"></script>
+  <!-- [DIY工程文件] 仅保存浏览器制作器工程，不定义 DLL 或运行时 JSON。 -->
+  <script src="src/editor/project-file-controller.js?v=20261128-120000"></script>
+  <script src="app.js?v=20261128-120200"></script>
   </body>
 </html>
