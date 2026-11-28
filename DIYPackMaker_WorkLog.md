@@ -982,3 +982,231 @@
 - 仅包含本轮确实修改的 `index.html`、`app.js`、`styles.css`、`README.md`、`src/editor/scene-manager-state.js`、`src/editor/scene-menu-controller.js`、`tests/scene-manager-state.test.js`、`tests/scene-menu-interactions.test.js` 和本工作日志。
 - ZIP 根目录仅包含 `update-manifest.json` 与 `payload/`。
 - 所有 payload 文件均有精确字节数与 SHA-256；打包后重新读取并比对工作副本内容。
+
+
+## 2026-11-24：工程历史记录、撤回与重做（v1.4.13）
+
+### 本轮基线与范围
+
+- 基于 v1.4.12（包含场景行内删除功能）继续开发；完整源码由原项目归档与 v1.4.0–v1.4.12 合规增量包按顺序重建，当前交付工作副本为独立 `DIYPackMaker_v1_4_13_work/project`。
+- 只修改 DIYPackMaker 网页前端源码、README、静态测试与本工作日志。
+- 未修改 ExtraDIYList、DLL、游戏 JSON 运行时逻辑、更新器、本地资源文件或 `resources.xml`。
+- 未启动浏览器或游戏；只执行 Node 测试与静态检查。
+- 本轮不实现工程保存、JSON 导出或任何持久化；历史在当前页面会话内存中，刷新即清空。
+
+### 界面改动
+
+- `index.html`：右侧上半区域标题改为「属性 / 历史记录」页签；原属性编辑内容整体放入 `#propertyEditorContent`，历史列表放入 `#projectHistoryContent`。
+- `#projectHistoryContent` 与属性内容同属 `.properties-pane`；下方 `.right-layer-stack` 没有移动或重新创建，页签切换只隐藏/显示上半内容。
+- 历史列表最新操作置顶，当前快照对应记录高亮；发生过修改后提供「初始状态」快照入口，撤回到初始状态时仍有明确高亮；无任何工程记录时显示「暂无工程记录」。
+- `styles.css`：新增历史记录列表、当前状态高亮、撤回分支弱化与空状态样式；不改变图层堆栈的独立布局。
+
+### 独立历史状态与事件模块
+
+新增 `src/editor/project-history-state.js`：
+
+- `createProjectHistory()` 管理初始快照、历史游标、100 条记录上限、撤回、重做、跳转到任意历史项和新修改分支截断。
+- 每条记录保存可恢复快照；点击历史项通过 `jumpTo()` 直接恢复对应状态。
+- `getTimeline()` 在有修改记录后额外提供初始状态入口；没有任何修改时仍返回空列表。
+- `resolveHistoryShortcut()` 统一识别 `Ctrl+Z` / `Ctrl+Shift+Z`，并排除 input、textarea、select、可编辑区域与 dialog，保留原生文本撤回。
+- `createProjectHistoryEventController()` 独立监听工程事件；pointerdown 到 pointerup 作为一次手势，连续 input 合并到 change/失焦提交，普通 click、键盘工程操作和 HTML drag/drop 在事件完成后比较快照。
+- 纯 UI 操作不写入历史：应用快照比较时忽略活动场景指针、每场景选中节点 ID 与图层/文件夹展开状态；历史页签和历史列表自身点击也不创建新记录。
+
+### 快照覆盖与恢复
+
+- `src/editor/scene-manager-state.js`：新增 `getSnapshot()` / `restoreSnapshot()`，覆盖全部场景、节点数据、场景名称、图层树、每场景选中节点、活动场景、默认场景和场景 ID 自增状态。
+- `src/editor/layer-tree-state.js`：新增 `restoreTree()`，恢复文件夹嵌套、顺序、根名称和展开状态，并从快照重建文件夹 ID / 名称计数器。
+- `src/editor/variable-library.js`：新增变量分区快照读写，覆盖 Save / Data / Config 与变量 ID 自增状态。
+- `src/editor/button-component-library.js`、`src/editor/font-component-library.js`：新增已确认按钮/文字控件配置快照恢复接口。
+- `src/resources/shape-asset-library.js`：新增形状贴图定义快照恢复；恢复时重新生成 SVG Blob URL，不将临时 URL 写入快照。
+- `src/editor/variable-panel-controller.js`：新增 `refresh()`，历史恢复时如果左侧当前正显示变量页，则刷新变量列表而不切换左侧页签。
+- `app.js`：仅承担快照适配和 UI 协调；恢复时重建当前场景引用、刷新场景下拉、画布、图层、属性、变量列表和条件变量引用/自动补全。历史状态算法和事件合并逻辑均未堆入 `app.js`。
+- 异步按钮控件保存与异步按钮节点拖入在真正完成模型写入后显式提交快照，避免在 `await` 之前的 click/pointerup 事件过早提交空快照。
+
+### 历史动作命名
+
+历史记录按状态差异生成简短描述，包含：
+
+- 新增 / 删除 / 重命名场景、设置默认场景。
+- 新增 / 修改 / 删除变量（带 `Save.` / `Data.` / `Config.` 前缀）。
+- 新增贴图、按钮、文字或节点；删除节点；修改节点名称；移动节点；调整节点尺寸；锁定/解锁；修改节点条件或其他属性。
+- 新增 / 删除文件夹、调整图层。
+- 新增 / 删除 / 修改按钮控件、文字控件和形状贴图参数。
+
+### 快捷键与连续操作
+
+- `Ctrl+Z` 撤回一步；`Ctrl+Shift+Z` 重做一步；没有可撤回/重做项时静默不操作。
+- input、textarea、select、可编辑区域与 dialog 内不拦截原生输入撤回。
+- 节点拖动、画布缩放/尺寸调整及图层拖放按完整指针/拖放手势合并；连续输入在 change 或失焦时提交一条记录。
+- 搜索、悬停、切换属性/历史页签、选择节点、切换当前场景、分页、菜单开关、文件夹展开/折叠等纯 UI 操作不会独立生成历史。
+- 新修改后自动丢弃当前游标之后的重做分支；最多保留 100 条工程修改记录，超出时移除最旧记录并推进基准快照。
+
+### 测试
+
+新增：
+
+- `tests/project-history-state.test.js`：覆盖变量/节点撤回重做、连续 pointermove 合并、连续输入合并、重做分支截断、输入框原生撤回、100 条上限、空历史、历史项跳转与初始状态高亮。
+- `tests/project-history-integration.test.js`：使用真实场景管理器、场景节点、图层树和变量库，覆盖场景/节点/文件夹/变量/默认场景快照恢复及每场景状态隔离。
+- `tests/project-history-ui.test.js`：覆盖页签与图层区域独立结构、模块加载顺序、无持久化、快照字段、恢复刷新和纯 UI 状态排除。
+- `tests/scene-layers.test.js`：将原有旧版单层图层 UI 静态断言更新为当前文件夹图层树和拖放排序架构，避免陈旧断言与 v1.4.12 已替换的实现不一致；模型层级测试仍保留。
+
+### 验证结果
+
+- `node --test tests/*.test.js`：92 项通过，0 失败。
+- 所有项目 JavaScript 文件 `node --check`：通过。
+- HTML ID 唯一性与本地脚本/样式引用：通过。
+- CSS 静态解析：通过；无 parser errors。
+- 右侧属性/历史页签与下方图层区域 DOM 层级：通过静态检查。
+- 未启动浏览器或游戏；未进行视觉/真实浏览器交互验收。
+
+### 本轮修改文件
+
+- `index.html`
+- `app.js`
+- `styles.css`
+- `README.md`
+- `src/editor/project-history-state.js`（新增）
+- `src/editor/scene-manager-state.js`
+- `src/editor/layer-tree-state.js`
+- `src/editor/variable-library.js`
+- `src/editor/variable-panel-controller.js`
+- `src/editor/button-component-library.js`
+- `src/editor/font-component-library.js`
+- `src/resources/shape-asset-library.js`
+- `tests/project-history-state.test.js`（新增）
+- `tests/project-history-integration.test.js`（新增）
+- `tests/project-history-ui.test.js`（新增）
+- `tests/scene-layers.test.js`
+- `DIYPackMaker_WorkLog.md`
+
+### 更新包
+
+- 版本：`1.4.13`。
+- 文件名：`DIYPackMaker_Update_v1.4.13_20261124-005640.zip`。
+- 仅包含本轮实际修改文件；ZIP 根目录仅包含 `update-manifest.json` 与 `payload/`。
+- 每个 payload 文件均记录实际字节数与 SHA-256；打包后逐项核验 manifest、路径安全、文件内容、ZIP CRC。
+
+
+## 2026-11-24：工程历史恢复与资源面板局部刷新修复（v1.4.14）
+
+### 本轮基线与范围
+
+- 以已验证的 v1.4.13 完整项目为基线；v1.4.13 增量包内所有文件 SHA-256 均与完整工作副本匹配后才建立本轮独立工作副本。
+- 只修改 DIYPackMaker 网页源码、静态测试、README 和本工作日志。
+- 未修改 ExtraDIYList、DLL、游戏 JSON 运行时逻辑、更新器、本地资源或 `resources.xml`。
+- 未启动浏览器或游戏；只执行 Node 测试、JavaScript 语法检查、HTML/CSS 静态检查和 ZIP 校验。
+
+### 问题定位
+
+1. v1.4.13 的 `restoreProjectHistorySnapshot()` 在恢复后无条件按 `activeResourceFolder` 重绘资源目录；当前处于 `native` 时会执行 `renderNativeImageFolder()`，清空 `assetList` 并重新异步加载全部原生贴图缩略图，造成闪烁。
+2. 历史模块本身已对 `record()` 输入做深拷贝，但历史指针在调用恢复回调前先移动；若恢复失败，游标/高亮会与实际工程状态脱节。历史点击的 pointerdown/pointerup 也没有独立从普通工程手势采集中排除。
+3. 原生贴图拖入画布时，`addDroppedImage()` 存在异步读取缩略图/图片尺寸的分支；通用 pointerup 事件可能在异步创建节点完成前提交，造成贴图历史快照遗漏。
+
+### 实现内容
+
+#### 历史恢复与游标
+
+修改 `src/editor/project-history-state.js`：
+
+- 新增 `restoreAt(nextCursor)`：先向恢复适配器提供该游标对应的独立深拷贝快照，恢复回调未返回 `false` 后才更新历史游标。
+- `undo()`、`redo()`、`jumpTo()` 共用该原子恢复入口；恢复失败时不改变当前指针/高亮，也不截断重做分支。
+- 新增历史条目/属性页签的 pointerdown/pointerup 导航隔离；历史导航不再启动普通工程手势快照，不会被通用事件控制器误记为工程修改。
+- 保留 `record()` 对每条快照的 `structuredClone` 深拷贝、初始状态、100 条上限和从旧状态产生新修改时截断重做分支的行为。
+
+#### 独立恢复协调模块
+
+新增 `src/editor/project-history-restore.js`：
+
+- `restoreProjectHistoryState(snapshot, previousSnapshot, adapters)` 统一恢复场景、变量、按钮、文字、形状资源状态。
+- 每次历史恢复都通过 `sceneManager.restoreSnapshot()` 重建 Scene 与图层树对象，随后重新取得 `getActiveScene()`、`sceneState`、`layerTreeState`、`activeNodeId`、活动场景 ID 和默认场景 ID。
+- 变量、按钮、文字和形状资源库仅在对应快照实际变化时调用 `restoreSnapshot()`；形状定义未变化时不撤销并重建其 SVG Object URL。
+- 返回各数据域的变化标志，供 UI 资源刷新模块判断。
+
+#### 独立资源面板刷新模块
+
+新增 `src/editor/project-history-resource-refresh.js`：
+
+- `createProjectHistoryResourceRefresh()` 独立比较恢复前后快照，并结合当前资源目录决定刷新动作。
+- 当前处于原生贴图或自定义贴图目录、且没有活动搜索结果需要局部更新时，不触发目录重绘。
+- 当前处于形状贴图、按钮、文字目录时，仅在各自快照变化时刷新对应目录。
+- 当前处于贴图根目录时只更新自定义/形状数量摘要，不重建原生贴图缩略图。
+- 当前处于控件根目录时只更新贴图/按钮/文字数量摘要。
+- 变量快照变化且变量面板当前显示时，只刷新变量面板。
+- 搜索结果需要刷新时，由 app.js 的专用搜索渲染函数复用既有原生贴图和自定义贴图 DOM 节点，只重建历史控制的形状/按钮结果。
+- 每次局部刷新前后保存并恢复当前目录、搜索字符串（包括双引号精确搜索）、精确按钮 ID、列表/图标视图状态和 `assetList.scrollTop`。
+
+#### app.js 恢复协调
+
+修改 `app.js`：
+
+- `restoreProjectHistorySnapshot()` 现在先捕获恢复前快照，再调用独立恢复协调模块。
+- 使用恢复模块返回的新引用重新赋值 `sceneState`、`layerTreeState`、`activeNodeId`，不继续使用恢复前的旧对象。
+- 继续同步刷新场景下拉、画布、图层、属性面板、变量面板（仅活动且数据变化时）、条件变量引用/自动补全和历史高亮。
+- 资源刷新由 `projectHistoryResourceRefresh.refresh()` 决策，不再在恢复函数中列出并无条件调用各资源目录 renderer。
+- `renderProjectHistoryAssetSearchResults()` 在历史相关资源数据变化时保留已存在的原生/自定义贴图 item 节点，只更新形状/按钮等快照资源结果。
+- `addDroppedImage()` 在异步加载前保存快照，并在贴图节点真正创建后显式提交历史；同步缩略图分支和异步加载分支均覆盖。通用 pointerup 可能产生的重复提交会被历史快照相等检查忽略。
+- `index.html` 将两个新模块放在历史状态模块与 app.js 之前加载，并更新本轮活动脚本缓存参数。
+
+### 新增/更新测试
+
+新增 `tests/project-history-restore.test.js`：
+
+1. 连续新增两张贴图后跳转第一条记录，只恢复第一张；初始状态恢复为空；跳转最新记录重新出现两张。
+2. 节点后续改名、移动及嵌套属性变化不会污染旧快照。
+3. 从旧历史状态新增节点会清除后续重做分支。
+4. 恢复后重新创建 Scene 引用，并恢复活动场景、默认场景、选中节点、图层和变量。
+5. 只有按钮/文字/形状对应快照变化时才恢复相应资源库。
+
+新增 `tests/project-history-resource-refresh.test.js`：
+
+1. 原生贴图目录不调用资源 renderer，既有 native/custom DOM sentinel 保持同一对象。
+2. 自定义贴图目录不受工程历史快照影响。
+3. 形状、按钮、文字目录仅在对应数据变化时刷新。
+4. 对应数据未变化时不重绘。
+5. 贴图根目录只更新计数摘要。
+6. 控件根目录只更新摘要文字。
+7. 变量面板活动且变量变化时只刷新变量面板。
+8. 局部刷新后保留目录、精确搜索字符串、视图模式和滚动位置。
+
+更新 `tests/project-history-state.test.js`：
+
+- 快照深拷贝隔离；
+- 跳转旧记录不新增历史并保留重做分支；
+- 恢复失败时指针不移动；
+- 历史条目的 pointerdown/pointerup 不创建普通工程手势历史。
+
+更新 `tests/project-history-ui.test.js`：
+
+- 验证恢复协调模块加载顺序、引用重新获取、资源刷新路由；
+- 验证恢复函数不再直接调用 `renderNativeImageFolder()`；
+- 验证新恢复模块与资源刷新模块位于 app.js 之前。
+
+### 验证结果
+
+- `node --test tests/*.test.js`：113 项通过，0 失败。
+- 所有项目 JavaScript 文件 `node --check`：通过。
+- HTML ID 唯一性、本地脚本/样式引用与模块加载顺序：通过。
+- CSS 静态解析：通过，无 parser errors。
+- 变更范围核对：仅修改本轮历史恢复/资源刷新相关源码、测试、README 和本工作日志。
+- 未启动浏览器或游戏；真实浏览器中的视觉与资源缩略图加载体验仍需用户本机验收。
+
+### 本轮修改文件
+
+- `index.html`
+- `app.js`
+- `README.md`
+- `src/editor/project-history-state.js`
+- `src/editor/project-history-restore.js`（新增）
+- `src/editor/project-history-resource-refresh.js`（新增）
+- `tests/project-history-state.test.js`
+- `tests/project-history-ui.test.js`
+- `tests/project-history-restore.test.js`（新增）
+- `tests/project-history-resource-refresh.test.js`（新增）
+- `DIYPackMaker_WorkLog.md`
+
+### 更新包
+
+- 版本：`v1.4.14`。
+- 文件名：`DIYPackMaker_Update_v1.4.14_20261124-014347.zip`。
+- 仅包含本轮实际修改文件；ZIP 根目录仅包含 `update-manifest.json` 与 `payload/`。
+- 每个 payload 文件均记录精确字节数与 SHA-256；打包后逐项核验清单、路径安全、文件内容和 ZIP CRC。
