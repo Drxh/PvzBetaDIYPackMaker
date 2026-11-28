@@ -1,0 +1,109 @@
+// [DIY新增-工程历史集成测试] 使用真实场景、图层树和变量状态模块验证快照往返。
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const root = path.resolve(__dirname, '..');
+const browserWindow = {};
+const context = vm.createContext({ window: browserWindow, structuredClone });
+for (const relative of [
+  'src/editor/scene-state.js',
+  'src/editor/layer-tree-state.js',
+  'src/editor/scene-manager-state.js',
+  'src/editor/variable-library.js',
+  'src/editor/project-history-state.js',
+]) vm.runInContext(fs.readFileSync(path.join(root, relative), 'utf8'), context);
+const api = browserWindow.PvzBetaDIYMaker;
+
+function createFixture() {
+  const sceneState = api.createSceneState({ nodes: [] });
+  const layerTreeState = api.createLayerTreeState({ nodes: sceneState.nodes, rootName: 'Page01' });
+  const manager = api.createSceneManagerState({
+    initialScene: { id: 'scene_1', name: 'Page01', sceneState, layerTreeState, activeNodeId: null },
+    createSceneState: api.createSceneState,
+    createLayerTreeState: api.createLayerTreeState,
+  });
+  const variables = api.createVariableLibrary();
+  const capture = () => ({ scenes: manager.getSnapshot(), variables: variables.getSnapshot() });
+  const restore = (snapshot) => {
+    manager.restoreSnapshot(snapshot.scenes);
+    variables.restoreSnapshot(snapshot.variables);
+  };
+  const history = api.createProjectHistory({ capture, restore, maxEntries: 100 });
+  return { manager, variables, history };
+}
+
+test('真实变量库新增变量后可撤回和重做', () => {
+  const { variables, history } = createFixture();
+  const saved = variables.save('Save', { name: 'gold', type: 'int', value: '123' });
+  assert.ok(saved.entry);
+  history.record('新增变量 Save.gold');
+  history.undo();
+  assert.equal(variables.list('Save').length, 0);
+  history.redo();
+  assert.equal(variables.list('Save')[0].value, '123');
+});
+
+test('真实场景节点新增、图层文件夹和选中状态可完整恢复', () => {
+  const { manager, history } = createFixture();
+  const active = manager.getActiveScene();
+  active.sceneState.addImageNode({ name: 'Sun', ddImage: '0x1', x: 10, y: 20, width: 40, height: 30 });
+  active.layerTreeState.syncNodes(active.sceneState.nodes);
+  active.layerTreeState.createFolder();
+  manager.setActiveNodeId('Image01');
+  history.record('新增贴图 Sun');
+  history.undo();
+  assert.equal(manager.getActiveScene().sceneState.nodes.length, 0);
+  assert.equal(manager.getActiveScene().layerTreeState.getTree().children.length, 0);
+  history.redo();
+  const restored = manager.getActiveScene();
+  assert.equal(restored.sceneState.nodes[0].name, 'Sun');
+  assert.equal(restored.activeNodeId, 'Image01');
+  assert.ok(restored.layerTreeState.getTree().children.some((entry) => entry.kind === 'folder'));
+});
+
+test('场景新增/重命名/删除和默认场景均纳入快照恢复', () => {
+  const { manager, history } = createFixture();
+  const created = manager.createScenes({ name: '第二场景' });
+  history.record('新增场景 第二场景');
+  manager.renameScene(created.activeScene.id, '新名称');
+  history.record('重命名场景 新名称');
+  manager.setDefaultScene(created.activeScene.id);
+  history.record('设置默认场景 新名称');
+  history.undo();
+  assert.equal(manager.getDefaultSceneId(), 'scene_1');
+  history.undo();
+  assert.equal(manager.getScenes()[1].name, '第二场景');
+  history.undo();
+  assert.equal(manager.getScenes().length, 1);
+  history.redo();
+  assert.equal(manager.getScenes().length, 2);
+});
+
+test('场景快照恢复后保留每个场景独立的节点、文件夹和活动场景', () => {
+  const { manager, history } = createFixture();
+  const second = manager.createScenes({ name: 'Page02' }).activeScene;
+  second.sceneState.addImageNode({ name: '背景', ddImage: '0x2', x: 0, y: 0, width: 100, height: 100 });
+  second.layerTreeState.syncNodes(second.sceneState.nodes);
+  manager.setActiveNodeId('Image01');
+  history.record('新增贴图 背景');
+  manager.switchScene('scene_1');
+  history.undo();
+  history.redo();
+  assert.equal(manager.getActiveScene().id, second.id);
+  assert.equal(manager.getActiveScene().sceneState.nodes[0].name, '背景');
+  assert.equal(manager.getActiveScene().activeNodeId, 'Image01');
+});
+
+test('工程读取会在原生贴图预览补回后才建立已保存的历史基线', () => {
+  const source = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
+  const loadStart = source.indexOf('async function applyProjectFile(file)');
+  const loadEnd = source.indexOf('\nfunction requestProjectLoad', loadStart);
+  const loadBody = source.slice(loadStart, loadEnd);
+  const previewRefresh = loadBody.indexOf('await refreshSceneDDImages();');
+  const resetHistory = loadBody.indexOf('projectHistory.reset({ markSaved: true });');
+  assert.ok(previewRefresh >= 0, '读取工程应等待原生贴图预览恢复');
+  assert.ok(resetHistory > previewRefresh, '历史基线必须晚于原生预览恢复，避免把预览 URL 误记为未保存修改');
+});
