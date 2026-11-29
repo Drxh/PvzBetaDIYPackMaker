@@ -33,13 +33,17 @@ function snapshot() {
 test('工程文件保存后可按版本与格式读取，且不写入 blob URL', async () => {
   const api = loadController();
   const original = snapshot();
+  original.fontComponents.components[0].style = { color: '#fff', family: 'ProjectFont', fontResourceId: 'custom-font:1' };
   const customAssets = [{ id: 'custom:1', name: 'icon.png', mimeType: 'image/png', byteLength: 3, dataBase64: 'AQID' }];
-  const document = await api.buildProjectDocument({ snapshot: original, name: '示例工程', createdAt: '2026-01-01T00:00:00.000Z', now: () => '2026-01-02T00:00:00.000Z', customAssetLibrary: { exportProjectAssets: async () => customAssets } });
+  const customFonts = [{ id: 'custom-font:1', family: 'ProjectFont', name: '项目字体', fileName: 'project.ttf', sourcePath: 'Fonts/project.ttf' }];
+  const document = await api.buildProjectDocument({ snapshot: original, name: '示例工程', createdAt: '2026-01-01T00:00:00.000Z', now: () => '2026-01-02T00:00:00.000Z', customAssetLibrary: { exportProjectAssets: async () => customAssets }, customFontLibrary: { exportProjectFonts: () => customFonts, getDirectory: () => ({ label: 'Fonts' }) } });
   assert.equal(document.format, 'PVZ_BETA_DIY_PACK_MAKER_PROJECT');
   assert.equal(document.version, 1);
   assert.equal(document.meta.createdAt, '2026-01-01T00:00:00.000Z');
   assert.equal(document.project.scenes.scenes[0].nodes[0].previewUrl, undefined);
   assert.equal(JSON.stringify(document).includes('blob:'), false);
+  assert.deepEqual(JSON.parse(JSON.stringify(document.customFonts)), customFonts);
+  assert.equal(Object.hasOwn(document.customFonts[0], 'dataBase64'), false); // 图片仍按字节存储，字体只保存定位信息。
   const staged = await api.readProjectFile({ text: async () => JSON.stringify(document) }, { stageProjectAssets: (assets) => ({ assets }) });
   assert.equal(staged.name, '示例工程');
   // 工程往返覆盖可编辑内容；浏览器预览 URL 是唯一允许在写入时被剔除的临时字段。
@@ -65,6 +69,11 @@ test('工程文件拒绝错误格式、未知版本、重复资源和临时 URL'
   document.customAssets = [];
   document.project.scenes.scenes[0].nodes[0].previewUrl = 'blob:forbidden';
   assert.throws(() => api.validateProjectDocument(document), /临时图片地址/);
+  delete document.project.scenes.scenes[0].nodes[0].previewUrl;
+  document.customFonts = {};
+  assert.throws(() => api.validateProjectDocument(document), /自定义字体数据无效/);
+  document.customFonts = [{ id: 'custom-font:bad', family: '', fileName: 'bad.ttf' }];
+  assert.throws(() => api.validateProjectDocument(document), /自定义字体引用无效/);
 });
 
 test('读取前拒绝普通 JSON，且不会进入自定义贴图暂存阶段', async () => {

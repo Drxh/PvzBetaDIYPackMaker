@@ -33,6 +33,17 @@
     return Object.values(value).some(containsTransientResourceUrl);
   }
 
+  function collectReferencedCustomFontIds(value, output = new Set()) {
+    if (Array.isArray(value)) {
+      value.forEach((entry) => collectReferencedCustomFontIds(entry, output));
+      return output;
+    }
+    if (!value || typeof value !== 'object') return output;
+    if (typeof value.fontResourceId === 'string' && /^custom-font:[A-Za-z0-9_-]+$/u.test(value.fontResourceId)) output.add(value.fontResourceId);
+    Object.values(value).forEach((entry) => collectReferencedCustomFontIds(entry, output));
+    return output;
+  }
+
   function validateProjectSnapshot(project) {
     if (!project || typeof project !== 'object' || Array.isArray(project)) throw new Error('工程数据缺失');
     if (!project.scenes || !Array.isArray(project.scenes.scenes) || !project.scenes.scenes.length) throw new Error('工程场景数据无效');
@@ -51,6 +62,19 @@
     return true;
   }
 
+  function validateCustomFontReferences(fonts) {
+    const ids = new Set();
+    (fonts ?? []).forEach((font) => {
+      const id = String(font?.id ?? '').trim();
+      const family = String(font?.family ?? '').trim();
+      const fileName = String(font?.fileName ?? font?.name ?? '').trim();
+      if (!/^custom-font:[A-Za-z0-9_-]+$/u.test(id) || ids.has(id) || !family || !fileName || !/\.(ttf|otf|woff2?)$/iu.test(fileName)) {
+        throw new Error(`自定义字体引用无效：${fileName || id || '未知字体'}`);
+      }
+      ids.add(id);
+    });
+  }
+
   function validateDocument(document) {
     if (!document || typeof document !== 'object' || Array.isArray(document)) throw new Error('工程文件格式无效');
     if (document.format !== PROJECT_FORMAT) throw new Error('不是 DIY Pack Maker 工程文件');
@@ -58,6 +82,10 @@
     if (!document.meta || typeof document.meta !== 'object') throw new Error('工程文件缺少工程头');
     if (!String(document.meta.name ?? '').trim()) throw new Error('工程文件缺少工程名称');
     if (!Array.isArray(document.customAssets)) throw new Error('工程文件缺少自定义贴图数据');
+    // v1 早期工程没有 customFonts 字段时按空列表处理，避免阻断已经保存的工程。
+    if (document.customFonts != null && !Array.isArray(document.customFonts)) throw new Error('工程文件的自定义字体数据无效');
+    if (document.customFontDirectory != null && (typeof document.customFontDirectory !== 'object' || Array.isArray(document.customFontDirectory))) throw new Error('工程文件的字体目录数据无效');
+    validateCustomFontReferences(document.customFonts ?? []);
     validateProjectSnapshot(document.project);
     const assetIds = new Set();
     document.customAssets.forEach((asset) => {
@@ -127,7 +155,7 @@
     }
   }
 
-  async function buildProjectDocument({ snapshot, customAssetLibrary, name, createdAt = null, now = () => new Date().toISOString() } = {}) {
+  async function buildProjectDocument({ snapshot, customAssetLibrary, customFontLibrary, name, createdAt = null, now = () => new Date().toISOString() } = {}) {
     // 编辑期快照允许携带预览 blob URL；写入文件前必须先剔除，落盘内容仍会被严格校验。
     const portableProject = removeTransientResourceFields(snapshot);
     validateProjectSnapshot(portableProject);
@@ -135,6 +163,10 @@
     if (!safeFileName) throw new Error('工程名称无效');
     if (!customAssetLibrary?.exportProjectAssets) throw new Error('自定义贴图库未就绪');
     const updatedAt = now();
+    const referencedFontIds = collectReferencedCustomFontIds(portableProject);
+    const customFonts = customFontLibrary?.exportProjectFonts
+      ? customFontLibrary.exportProjectFonts().filter((font) => referencedFontIds.has(font.id))
+      : [];
     return {
       format: PROJECT_FORMAT,
       version: PROJECT_VERSION,
@@ -144,6 +176,9 @@
         updatedAt,
       },
       customAssets: await customAssetLibrary.exportProjectAssets(),
+      // 字体只保存家族/文件定位信息，不把大型字体字节塞入工程 JSON。
+      customFonts,
+      customFontDirectory: customFontLibrary?.getDirectory ? customFontLibrary.getDirectory() : null,
       project: portableProject,
     };
   }
@@ -163,13 +198,18 @@
     });
   }
 
-  async function readProjectFile(file, customAssetLibrary) {
+  async function readProjectFile(file, customAssetLibrary, customFontLibrary = null) {
     const inspected = await inspectProjectFile(file);
     if (!customAssetLibrary?.stageProjectAssets) throw new Error('自定义贴图库未就绪');
     const stage = customAssetLibrary.stageProjectAssets(inspected.document.customAssets);
+    const fontReferences = customFontLibrary?.validateProjectFonts
+      ? customFontLibrary.validateProjectFonts(inspected.document.customFonts ?? [])
+      : (inspected.document.customFonts ?? []);
     return Object.freeze({
       document: inspected.document,
       stage,
+      fontReferences,
+      fontDirectory: inspected.document.customFontDirectory ?? null,
       name: inspected.name,
     });
   }
