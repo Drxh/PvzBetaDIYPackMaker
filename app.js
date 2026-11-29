@@ -25,6 +25,9 @@ const {
   createFontComponentLibrary,
   createTextComponentPreview,
   readSystemFontFamilies,
+  createProjectFontResolver,
+  createSystemFontStartupController,
+  FALLBACK_FONTS,
   createSceneState,
   // [DIY新增-图层树状态模块] 独立文件夹树模型工厂。
   createLayerTreeState,
@@ -114,6 +117,10 @@ const elements = {
   textComponentName: document.querySelector('#textComponentName'),
   textComponentContent: document.querySelector('#textComponentContent'),
   textFontFamily: document.querySelector('#textFontFamily'),
+  nodeFontFamily: document.querySelector('#nodeFontFamily'),
+  nodeFontSource: document.querySelector('#nodeFontSource'),
+  nodeLoadCustomFont: document.querySelector('#nodeLoadCustomFont'),
+  nodeReadSystemFonts: document.querySelector('#nodeReadSystemFonts'),
   textFontSize: document.querySelector('#textFontSize'),
   textFontWeight: document.querySelector('#textFontWeight'),
   textFontItalic: document.querySelector('#textFontItalic'),
@@ -135,7 +142,15 @@ const elements = {
   buttonTextFormatFollowButtons: document.querySelector('#buttonTextFormatFollowButtons'),
   readSystemFonts: document.querySelector('#readSystemFonts'),
   loadCustomFont: document.querySelector('#loadCustomFont'),
+  // [DIY停用-普通用户字体目录导入入口] 对应按钮已从字体控件 UI 隐藏；目录选择器仍供工程缺失字体修复流程使用。
+  // loadCustomFontDirectory: document.querySelector('#loadCustomFontDirectory'),
   customFontInput: document.querySelector('#customFontInput'),
+  customFontDirectoryInput: document.querySelector('#customFontDirectoryInput'),
+  projectFontFileInput: document.querySelector('#projectFontFileInput'),
+  // [DIY新增-页面启动系统字体读取] 每次打开网页先完成一次字体目录读取尝试，再进入编辑器。
+  systemFontStartupDialog: document.querySelector('#systemFontStartupDialog'),
+  readSystemFontsOnStartup: document.querySelector('#readSystemFontsOnStartup'),
+  systemFontStartupStatus: document.querySelector('#systemFontStartupStatus'),
   createFontComponent: document.querySelector('#createFontComponent'),
   assetSearch: document.querySelector('#assetSearch'),
   assetSearchBox: document.querySelector('#assetSearchBox'),
@@ -304,6 +319,10 @@ const elements = {
   openProject: document.querySelector('#openProject'),
   projectFileInput: document.querySelector('#projectFileInput'),
   projectLoadConfirmDialog: document.querySelector('#projectLoadConfirmDialog'),
+  projectLoadProgressDialog: document.querySelector('#projectLoadProgressDialog'),
+  projectLoadProgressBar: document.querySelector('#projectLoadProgressBar'),
+  projectLoadProgressStage: document.querySelector('#projectLoadProgressStage'),
+  projectLoadProgressDetail: document.querySelector('#projectLoadProgressDetail'),
   cancelProjectLoad: document.querySelector('#cancelProjectLoad'),
   confirmProjectLoad: document.querySelector('#confirmProjectLoad'),
   projectNewConfirmDialog: document.querySelector('#projectNewConfirmDialog'),
@@ -314,6 +333,14 @@ const elements = {
   projectFileMessageText: document.querySelector('#projectFileMessageText'),
   closeProjectFileMessage: document.querySelector('#closeProjectFileMessage'),
   confirmProjectFileMessage: document.querySelector('#confirmProjectFileMessage'),
+  projectFontMissingDialog: document.querySelector('#projectFontMissingDialog'),
+  projectFontMissingList: document.querySelector('#projectFontMissingList'),
+  projectFontMissingHint: document.querySelector('#projectFontMissingHint'),
+  closeProjectFontMissing: document.querySelector('#closeProjectFontMissing'),
+  cancelProjectFontMissing: document.querySelector('#cancelProjectFontMissing'),
+  chooseProjectFontDirectory: document.querySelector('#chooseProjectFontDirectory'),
+  chooseProjectFontFile: document.querySelector('#chooseProjectFontFile'),
+  replaceProjectFonts: document.querySelector('#replaceProjectFonts'),
   resourceBinding: document.querySelector('#resourceBinding'),
   resourceBindingDetail: document.querySelector('#resourceBindingDetail'),
   recheckResources: document.querySelector('#recheckResources'),
@@ -382,6 +409,18 @@ const buttonChildLayerManager = createButtonChildLayerManager();
 const variableLibrary = createVariableLibrary();
 const fontComponentLibrary = createFontComponentLibrary();
 const customFontLibrary = createCustomFontLibrary();
+// 工程读取只使用页面启动时已读取的系统字体目录；缺失字体未确认前绝不替换当前工程。
+const projectFontResolver = createProjectFontResolver({ readSystemFontFamilies, customFontLibrary });
+// [DIY新增-页面启动系统字体读取控制器] 工程读取不再请求系统字体；页面启动门禁完成后统一刷新字体目录并恢复本地资源。
+const systemFontStartupController = createSystemFontStartupController({
+  dialog: elements.systemFontStartupDialog,
+  trigger: elements.readSystemFontsOnStartup,
+  status: elements.systemFontStartupStatus,
+  readSystemFontFamilies,
+  applyCatalog: applySystemFontCatalog,
+  fallbackCatalog: { source: 'fallback', families: FALLBACK_FONTS.map((family) => ({ family, label: family })) },
+  onContinue: () => { void restoreSavedResourceBinding(); },
+});
 const textComponentPreview = createTextComponentPreview({
   canvas: document.querySelector('.text-preview-canvas'),
   preview: elements.textPreviewValue,
@@ -411,6 +450,8 @@ let activeButtonTextState = null;
 let activeButtonChildImageId = null;
 let activeButtonChildTextId = null;
 let pendingCustomFontTarget = 'text';
+let pendingProjectFontLoad = null;
+let pendingProjectFontRequirement = null;
 let activeButtonPickerTab = 'native';
 // 仅用于按钮控件制作器预览的两种拖动会话，不会影响场景画布的拖动逻辑。
 let buttonChildLayerDragId = null;
@@ -432,7 +473,6 @@ let editingButtonNodeId = null;
 let pendingButtonDeleteId = null;
 let editingFontComponentId = null;
 let pendingFontDeleteId = null;
-let systemFontReadAttempted = false;
 const buttonImageStates = Object.freeze(['default', 'hover', 'pressed', 'disabled']);
 let boundResources = null;
 // [DIY修复-资源扫描超时] 本地目录句柄失效或浏览器枚举卡住时，不能让界面永久显示“检查中”。
@@ -790,7 +830,11 @@ let currentProjectName = '未命名 DIY 包';
 let currentProjectCreatedAt = new Date().toISOString();
 let projectDirty = false;
 let pendingProjectFile = null;
+/* [DIY停用-工程读取字体会话锁] 系统字体现由每次页面启动时的 systemFontStartupController 读取；工程文件选择和恢复不再创建字体读取会话。
+let projectLoadFontReadSessionActive = false;
+*/
 let pendingProjectNeedsNativeResources = false;
+let pendingProjectFontFallbacks = null;
 let pendingNewProjectAfterSave = false;
 
 function updateProjectFileUi() {
@@ -837,6 +881,7 @@ async function saveCurrentProject() {
     const projectDocument = await buildProjectDocument({
       snapshot: captureProjectHistorySnapshot(),
       customAssetLibrary,
+      customFontLibrary,
       name: selectedProjectName,
       createdAt: currentProjectCreatedAt,
     });
@@ -908,11 +953,56 @@ function requestNewProject() {
   createNewProject();
 }
 
+function replaceMissingProjectFonts(project, fallbacks) {
+  if (!fallbacks?.size) return project;
+  const copy = structuredClone(project);
+  const visit = (value) => {
+    if (Array.isArray(value)) return value.forEach(visit);
+    if (!value || typeof value !== 'object') return;
+    if (typeof value.family === 'string' && fallbacks.has(value.family)) {
+      value.family = fallbacks.get(value.family);
+      value.fontResourceId = null;
+    }
+    Object.values(value).forEach(visit);
+  };
+  visit(copy);
+  return copy;
+}
+
+function selectProjectSystemFallback() {
+  const families = projectFontResolver.getSystemCatalog().families.map((entry) => typeof entry === 'string' ? entry : entry.family);
+  return families.find((family) => ['Microsoft YaHei', 'Segoe UI', 'Arial', 'SimSun'].includes(family)) || families[0] || 'Arial';
+}
+
+// [DIY工程读取进度] 仅说明当前恢复阶段；等待用户补齐字体或原生资源时必须关闭，避免遮挡后续选择窗口。
+function showProjectLoadProgress(percent = 0, stage = '正在准备读取…', detail = '工程尚未替换。') {
+  const dialog = elements.projectLoadProgressDialog;
+  if (!dialog) return;
+  if (!dialog.open) dialog.showModal();
+  updateProjectLoadProgress(percent, stage, detail);
+}
+
+function updateProjectLoadProgress(percent, stage, detail) {
+  const safePercent = Math.max(0, Math.min(100, Number(percent) || 0));
+  if (elements.projectLoadProgressBar) elements.projectLoadProgressBar.style.width = `${safePercent}%`;
+  const track = elements.projectLoadProgressBar?.parentElement;
+  if (track) track.setAttribute('aria-valuenow', String(safePercent));
+  if (elements.projectLoadProgressStage) elements.projectLoadProgressStage.textContent = stage;
+  if (elements.projectLoadProgressDetail) elements.projectLoadProgressDetail.textContent = detail;
+}
+
+function closeProjectLoadProgress() {
+  if (elements.projectLoadProgressDialog?.open) elements.projectLoadProgressDialog.close();
+}
+
 async function applyProjectFile(file) {
+  const fontFallbacks = arguments[1] ?? null;
   let prepared;
   try {
-    prepared = await readProjectFile(file, customAssetLibrary);
+    showProjectLoadProgress(70, '正在准备恢复工程', '正在重新校验工程快照与自定义资源。');
+    prepared = await readProjectFile(file, customAssetLibrary, customFontLibrary);
   } catch (error) {
+    closeProjectLoadProgress();
     showProjectFileMessage(`无法读取工程：${error?.message || '工程文件无效'}`);
     return false;
   }
@@ -923,8 +1013,10 @@ async function applyProjectFile(file) {
   const previousCreatedAt = currentProjectCreatedAt;
   let assetTransaction = null;
   try {
+    updateProjectLoadProgress(78, '正在恢复自定义资源', '正在恢复自定义贴图、形状和字体数据。');
     assetTransaction = customAssetLibrary.applyProjectAssetStage(prepared.stage);
-    const hydratedSnapshot = await hydrateProjectResourceUrls(prepared.document.project, {
+    const projectSnapshot = replaceMissingProjectFonts(prepared.document.project, fontFallbacks);
+    const hydratedSnapshot = await hydrateProjectResourceUrls(projectSnapshot, {
       customAssetLibrary,
       resolveNativeImage: async (resourceId) => {
         const catalogEntry = findDDImage(resourceId);
@@ -934,6 +1026,7 @@ async function applyProjectFile(file) {
       },
       revokeNativeImage: (objectUrl) => URL.revokeObjectURL(objectUrl),
     });
+    updateProjectLoadProgress(86, '正在恢复场景与控件', '正在恢复场景、图层、变量、按钮、文字和关卡。');
     if (restoreProjectHistorySnapshot(hydratedSnapshot) === false) throw new Error('工程数据无法完整恢复');
     assetTransaction.commit();
     currentProjectName = prepared.name;
@@ -943,7 +1036,8 @@ async function applyProjectFile(file) {
     else if (activeResourceFolder === 'images') renderImageFolder();
     else if (activeResourceFolder === 'root') updateProjectHistoryResourceRootSummary('root');
     // 工程 JSON 不保存 blob 预览地址。原生贴图已绑定时必须重新由 DDImage 地址解析完再结束读取，不能留下空白占位。
-    if (boundResources && collectProjectNativeImageReferences(prepared.document.project).length) {
+    if (boundResources && collectProjectNativeImageReferences(projectSnapshot).length) {
+      updateProjectLoadProgress(92, '正在解析原生贴图', '正在使用当前已绑定的游戏资源重建原生贴图预览。');
       await refreshSceneDDImages();
     }
     // 原生预览补回会写入临时 Object URL。必须等它完成后才建立工程历史基线，
@@ -952,6 +1046,8 @@ async function applyProjectFile(file) {
     projectDirty = false;
     updateProjectFileUi();
     renderProjectHistoryList();
+    updateProjectLoadProgress(100, '工程读取完成', '场景、控件、变量与资源目录已刷新。');
+    closeProjectLoadProgress();
     return true;
   } catch (error) {
     try {
@@ -963,6 +1059,7 @@ async function applyProjectFile(file) {
     currentProjectName = previousName;
     currentProjectCreatedAt = previousCreatedAt;
     updateProjectFileUi();
+    closeProjectLoadProgress();
     showProjectFileMessage(`读取工程失败，当前工程未被替换：${error?.message || '未知错误'}`);
     return false;
   }
@@ -988,48 +1085,195 @@ function collectProjectNativeImageReferences(project) {
   return [...references.values()];
 }
 
-function continueProjectLoad(file) {
+function continueProjectLoad(file, fontFallbacks = null) {
   if (!file) return;
   pendingProjectFile = file;
+  pendingProjectFontFallbacks = fontFallbacks;
   const hasUnsavedEdits = projectDirty && projectHistory.getState().total > 0;
   if (hasUnsavedEdits && elements.projectLoadConfirmDialog?.showModal) {
+    closeProjectLoadProgress();
     elements.projectLoadConfirmDialog.showModal();
     return;
   }
   void applyPendingProjectLoad();
 }
 
+/* [DIY停用-工程读取阶段系统字体请求] 旧版在读取工程流程中调用 beginProjectLoadFontRead，并依赖文件选择器用户激活；这会与页面启动字体读取形成重复授权入口，完整旧实现保留如下。
+async function requestProjectLoad(file, { refreshSystemFonts = false } = {}) {
+  if (!file) return;
+  // [DIY工程字体-读取阶段锁] 只有文件已选中并正式进入工程读取进度时才加锁；资源绑定后的恢复调用不重新读取系统字体。
+  if (refreshSystemFonts && projectLoadFontReadSessionActive) return;
+  if (refreshSystemFonts) projectLoadFontReadSessionActive = true;
+  let systemFontCatalogPromise = null;
+  try {
+    showProjectLoadProgress(8, '正在读取工程文件', '正在解析所选 JSON，当前工程不会被替换。');
+    updateProjectLoadProgress(28, '正在校验工程结构', '正在校验工程格式、版本、字段与引用。');
+    // [DIY工程字体-仅在选中文件后读取] 第一次按钮 click 只打开文件选择器；文件选中后在进度阶段同步发起唯一一次系统字体读取。
+    updateProjectLoadProgress(42, refreshSystemFonts ? '正在读取系统字体' : '正在复用系统字体目录', refreshSystemFonts ? '正在读取浏览器允许访问的系统字体目录；本次工程读取只请求一次。' : '继续恢复工程时复用此前取得的系统字体目录，不重复请求授权。');
+    if (refreshSystemFonts) {
+      // 必须在 change 事件同步进入本函数、且任何 await 之前发起，保留文件选择操作带来的用户激活。
+      const fontReadAttempt = projectFontResolver.beginProjectLoadFontRead((catalog) => {
+        replaceFontFamilyOptions(catalog.families);
+      });
+      systemFontCatalogPromise = fontReadAttempt?.promise ?? null;
+    }
+    let inspected;
+    try {
+      inspected = await inspectProjectFile(file);
+    } catch (error) {
+      closeProjectLoadProgress();
+      showProjectFileMessage(`无法读取工程：${error?.message || '工程文件无效'}`);
+      return;
+    }
+    let fontReferences;
+    let missingFonts;
+    try {
+      fontReferences = customFontLibrary.validateProjectFonts(inspected.document.customFonts ?? []);
+      // [DIY工程字体-等待进度阶段发起的读取] 仅等待选中文件后启动的唯一 Promise；本函数及资源绑定重入路径绝不再次调用 queryLocalFonts。
+      if (systemFontCatalogPromise) await systemFontCatalogPromise;
+      updateProjectLoadProgress(56, '正在检查字体', '正在比对工程引用的系统字体与自定义字体。');
+      const project = projectFontResolver.preferSystemFonts(inspected.document.project);
+      inspected = { ...inspected, document: { ...inspected.document, project } };
+      missingFonts = projectFontResolver.findMissing(project, fontReferences);
+    } catch (error) {
+      closeProjectLoadProgress();
+      showProjectFileMessage(`无法读取工程：${error?.message || '字体数据无效'}`);
+      return;
+    }
+    if (missingFonts.length) {
+      closeProjectLoadProgress();
+      pendingProjectFontLoad = { file, document: inspected.document, fontReferences, missingFonts };
+      renderProjectFontMissingDialog();
+      if (!elements.projectFontMissingDialog.open) elements.projectFontMissingDialog.showModal();
+      return;
+    }
+    continueProjectLoadAfterFontCheck(file, inspected.document);
+  } finally {
+    // [DIY工程字体-读取会话释放] 本次选中文件触发的字体检查结束后释放锁；资源绑定恢复调用不会开启新读取会话。
+    if (systemFontCatalogPromise) projectFontResolver.finishProjectLoadFontRead(systemFontCatalogPromise);
+    if (refreshSystemFonts) projectLoadFontReadSessionActive = false;
+  }
+}
+
+*/
+// [DIY调整-工程读取复用页面字体目录] 工程读取只使用网页启动时已读取并缓存的系统字体目录，不再调用 queryLocalFonts。
 async function requestProjectLoad(file) {
   if (!file) return;
+  showProjectLoadProgress(8, '正在读取工程文件', '正在解析所选 JSON，当前工程不会被替换。');
+  updateProjectLoadProgress(28, '正在校验工程结构', '正在校验工程格式、版本、字段与引用。');
   let inspected;
   try {
     inspected = await inspectProjectFile(file);
   } catch (error) {
+    closeProjectLoadProgress();
     showProjectFileMessage(`无法读取工程：${error?.message || '工程文件无效'}`);
     return;
   }
-  const nativeReferences = collectProjectNativeImageReferences(inspected.document.project);
+
+  let fontReferences;
+  let missingFonts;
+  try {
+    fontReferences = customFontLibrary.validateProjectFonts(inspected.document.customFonts ?? []);
+    const fontCatalog = projectFontResolver.getSystemCatalog();
+    const systemFontCount = Array.isArray(fontCatalog?.families) ? fontCatalog.families.length : 0;
+    updateProjectLoadProgress(
+      42,
+      '正在检查系统字体目录',
+      fontCatalog?.source === 'system'
+        ? `正在使用网页打开时读取的 ${systemFontCount} 个系统字体家族。`
+        : '本次启动未获得系统字体访问权限，正在使用常见字体列表。',
+    );
+    updateProjectLoadProgress(56, '正在检查字体', '正在比对工程引用的系统字体与自定义字体。');
+    const project = projectFontResolver.preferSystemFonts(inspected.document.project);
+    inspected = { ...inspected, document: { ...inspected.document, project } };
+    missingFonts = projectFontResolver.findMissing(project, fontReferences);
+  } catch (error) {
+    closeProjectLoadProgress();
+    showProjectFileMessage(`无法读取工程：${error?.message || '字体数据无效'}`);
+    return;
+  }
+  if (missingFonts.length) {
+    closeProjectLoadProgress();
+    pendingProjectFontLoad = { file, document: inspected.document, fontReferences, missingFonts };
+    renderProjectFontMissingDialog();
+    if (!elements.projectFontMissingDialog.open) elements.projectFontMissingDialog.showModal();
+    return;
+  }
+  continueProjectLoadAfterFontCheck(file, inspected.document);
+}
+
+function continueProjectLoadAfterFontCheck(file, projectDocument, fontFallbacks = null) {
+  showProjectLoadProgress(62, '正在检查原生贴图', '正在确认工程引用的原生贴图资源是否已绑定。');
+  const nativeReferences = collectProjectNativeImageReferences(projectDocument.project);
   const missingNativeReferences = nativeReferences.filter((entry) => !boundResources?.manifest?.has(entry.name));
   if (nativeReferences.length && (!boundResources || missingNativeReferences.length)) {
     pendingProjectFile = file;
+    pendingProjectFontFallbacks = fontFallbacks;
     pendingProjectNeedsNativeResources = true;
     const preview = nativeReferences.slice(0, 3).map((entry) => entry.name).join('、');
     const extra = nativeReferences.length > 3 ? ` 等 ${nativeReferences.length} 个` : '';
     const bindingHint = missingNativeReferences.length
       ? '当前绑定的 resources.xml 不包含这些原生贴图，请重新选择对应游戏版本的 resources.xml 和 images 文件夹。'
       : '请先选择 resources.xml 和 images 文件夹。';
+    closeProjectLoadProgress();
     showResourceDialog(`该工程使用原生贴图（${preview}${extra}）。${bindingHint} 绑定成功后会继续读取工程。`);
     return;
   }
   pendingProjectNeedsNativeResources = false;
-  continueProjectLoad(file);
+  continueProjectLoad(file, fontFallbacks);
+}
+
+function renderProjectFontMissingDialog() {
+  const pending = pendingProjectFontLoad;
+  if (!pending) return;
+  elements.projectFontMissingList.replaceChildren();
+  pending.missingFonts.forEach((font, index) => {
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = `project-font-missing-row${pendingProjectFontRequirement?.family === font.family ? ' is-selected' : ''}`;
+    row.dataset.projectFontIndex = String(index);
+    row.innerHTML = `<b>${escapeHtml(font.family)}</b><small>${escapeHtml(font.sourcePath)}</small>`;
+    elements.projectFontMissingList.append(row);
+  });
+  elements.projectFontMissingHint.textContent = projectFontResolver.getSystemCatalog().source === 'system'
+    ? '可选择字体目录自动匹配已记录路径的字体；也可选中一项后手动选择字体文件。'
+    : '浏览器未授予完整系统字体目录权限；请手动补齐缺失字体，或使用系统替代字体。';
+}
+
+async function resolveProjectFontsFromDirectory(files) {
+  const pending = pendingProjectFontLoad;
+  if (!pending) return;
+  const folder = Array.from(files || []).find((file) => file.webkitRelativePath)?.webkitRelativePath?.split('/')[0] || '已选择字体目录';
+  await projectFontResolver.loadReferencesFromDirectory(pending.missingFonts, files, { label: folder });
+  pending.missingFonts = projectFontResolver.findMissing(pending.document.project, pending.fontReferences);
+  if (pending.missingFonts.length) { renderProjectFontMissingDialog(); return; }
+  elements.projectFontMissingDialog.close();
+  const resolved = pending;
+  pendingProjectFontLoad = null;
+  continueProjectLoadAfterFontCheck(resolved.file, resolved.document);
+}
+
+async function resolveProjectFontFromFile(file) {
+  const pending = pendingProjectFontLoad;
+  const requirement = pendingProjectFontRequirement;
+  if (!pending || !requirement || !file) return;
+  await projectFontResolver.loadReferenceFromFile(requirement, file);
+  pendingProjectFontRequirement = null;
+  pending.missingFonts = projectFontResolver.findMissing(pending.document.project, pending.fontReferences);
+  if (pending.missingFonts.length) { renderProjectFontMissingDialog(); return; }
+  elements.projectFontMissingDialog.close();
+  const resolved = pending;
+  pendingProjectFontLoad = null;
+  continueProjectLoadAfterFontCheck(resolved.file, resolved.document);
 }
 
 async function applyPendingProjectLoad() {
   const file = pendingProjectFile;
+  const fontFallbacks = pendingProjectFontFallbacks;
   pendingProjectFile = null;
+  pendingProjectFontFallbacks = null;
   if (elements.projectLoadConfirmDialog?.open) elements.projectLoadConfirmDialog.close();
-  if (file) await applyProjectFile(file);
+  if (file) await applyProjectFile(file, fontFallbacks);
 }
 
 // [DIY新增-工程历史对象名称] 画布节点按实际控件类型记录，才能让“动作色 + 对象色”准确反映操作内容。
@@ -1310,11 +1554,95 @@ function attachProjectHistoryEvents() {
 function attachProjectFileEvents() {
   elements.newProject.addEventListener('click', requestNewProject);
   elements.saveProject.addEventListener('click', () => { void saveCurrentProject(); });
+  // [DIY停用-工程字体读取旧时机] 旧版在工程按钮/文件选择事件中请求系统字体；现统一由每次页面打开时的字体门禁读取。
+  /*
+  elements.openProject.addEventListener('click', () => {
+    projectFontResolver.beginProjectLoadFontRead();
+    elements.projectFileInput.value = '';
+    elements.projectFileInput.click();
+  });
+  */
+  // [DIY工程文件-读取按钮只打开文件选择器] 系统字体已在网页启动门禁中读取；此处只负责选择工程文件。
   elements.openProject.addEventListener('click', () => {
     elements.projectFileInput.value = '';
     elements.projectFileInput.click();
   });
-  elements.projectFileInput.addEventListener('change', () => { void requestProjectLoad(elements.projectFileInput.files?.[0]); });
+  // [DIY工程文件-选择后读取] 选择工程文件只进入工程解析流程，不再请求系统字体权限。
+  elements.projectFileInput.addEventListener('change', () => {
+    const file = elements.projectFileInput.files?.[0];
+    if (file) void requestProjectLoad(file);
+  });
+  /* [DIY停用-工程文件选择取消时清理字体请求] 系统字体读取已移出工程文件选择流程，不再需要 resolver 会话清理。
+  elements.projectFileInput.addEventListener('cancel', () => {
+    projectFontResolver.cancelProjectLoadFontRead();
+    projectLoadFontReadSessionActive = false;
+  });
+  */
+  /* [DIY停用-工程读取字体事件接线] 旧版在读取工程 click/change/cancel 中管理字体读取会话；现已移至页面启动门禁。
+  // [DIY工程文件-读取按钮只打开文件选择器] 点击本身不读取系统字体、不触发字体授权窗口。
+  elements.openProject.addEventListener('click', () => {
+    // [DIY工程字体-重复读取拦截] 字体检查尚未结束时忽略新的工程读取请求。
+    if (projectLoadFontReadSessionActive) return;
+    elements.projectFileInput.value = '';
+    elements.projectFileInput.click();
+  });
+  // [DIY工程字体-选中文件后读取] 文件选择器返回有效工程文件后，requestProjectLoad 会先显示进度，再同步发起唯一一次系统字体读取。
+  elements.projectFileInput.addEventListener('change', () => {
+    const file = elements.projectFileInput.files?.[0];
+    if (!file) {
+      projectFontResolver.cancelProjectLoadFontRead();
+      projectLoadFontReadSessionActive = false;
+      return;
+    }
+    void requestProjectLoad(file, { refreshSystemFonts: true });
+  });
+  // [DIY工程字体-文件选择取消] 用户取消选择时清除可能残留的 resolver 状态；此时尚未请求系统字体。
+  elements.projectFileInput.addEventListener('cancel', () => {
+    projectFontResolver.cancelProjectLoadFontRead();
+    projectLoadFontReadSessionActive = false;
+  });
+  */
+  const cancelProjectFontLoad = () => {
+    pendingProjectFontLoad = null;
+    pendingProjectFontRequirement = null;
+    if (elements.projectFontMissingDialog.open) elements.projectFontMissingDialog.close();
+  };
+  elements.closeProjectFontMissing.addEventListener('click', cancelProjectFontLoad);
+  elements.cancelProjectFontMissing.addEventListener('click', cancelProjectFontLoad);
+  elements.projectFontMissingList.addEventListener('click', (event) => {
+    const row = event.target.closest('[data-project-font-index]');
+    if (!row || !pendingProjectFontLoad) return;
+    pendingProjectFontRequirement = pendingProjectFontLoad.missingFonts[Number(row.dataset.projectFontIndex)] ?? null;
+    renderProjectFontMissingDialog();
+  });
+  elements.chooseProjectFontDirectory.addEventListener('click', () => {
+    elements.customFontDirectoryInput.value = '';
+    elements.customFontDirectoryInput.click();
+  });
+  elements.chooseProjectFontFile.addEventListener('click', () => {
+    if (!pendingProjectFontRequirement) {
+      elements.projectFontMissingHint.textContent = '请先点击上方缺失字体中的一项。';
+      return;
+    }
+    elements.projectFontFileInput.value = '';
+    elements.projectFontFileInput.click();
+  });
+  elements.projectFontFileInput.addEventListener('change', () => { void resolveProjectFontFromFile(elements.projectFontFileInput.files?.[0]); });
+  elements.customFontDirectoryInput.addEventListener('change', () => {
+    const files = elements.customFontDirectoryInput.files;
+    if (pendingProjectFontLoad) void resolveProjectFontsFromDirectory(files);
+    else void loadCustomFontDirectory(files);
+  });
+  elements.replaceProjectFonts.addEventListener('click', () => {
+    const pending = pendingProjectFontLoad;
+    if (!pending) return;
+    const fallback = selectProjectSystemFallback();
+    const mappings = new Map(pending.missingFonts.map((font) => [font.family, fallback]));
+    elements.projectFontMissingDialog.close();
+    pendingProjectFontLoad = null;
+    pendingProjectFontRequirement = null;
+    continueProjectLoadAfterFontCheck(pending.file, pending.document, mappings);
+  });
   elements.cancelProjectLoad.addEventListener('click', () => {
     pendingProjectFile = null;
     pendingProjectNeedsNativeResources = false;
@@ -2989,9 +3317,39 @@ function replaceFontFamilyOptions(families) {
     elements.textFontFamily.append(option);
   });
   elements.textFontFamily.value = [...elements.textFontFamily.options].some((option) => option.value === selected) ? selected : elements.textFontFamily.options[0]?.value ?? '';
+  replaceNodeFontFamilyOptions(families);
   const child = getActiveButtonChildText();
   if (child) syncButtonChildTextFontOptions(child.style?.family ?? elements.textFontFamily.value);
   textComponentPreview.render();
+}
+
+function replaceNodeFontFamilyOptions(families) {
+  const node = activeNodeId ? getNode(activeNodeId) : null;
+  const component = getFontNodeComponent(node);
+  const selected = component?.style?.family ?? elements.nodeFontFamily.value;
+  elements.nodeFontFamily.replaceChildren();
+  const effectiveFamilies = families?.length ? families : ['Microsoft YaHei', 'SimSun', 'SimHei', 'KaiTi', 'FangSong', 'Segoe UI', 'Arial', 'Times New Roman', 'Courier New'];
+  effectiveFamilies.forEach((entry) => {
+    const option = document.createElement('option');
+    option.value = typeof entry === 'string' ? entry : entry.family;
+    option.textContent = typeof entry === 'string' ? entry : entry.label;
+    elements.nodeFontFamily.append(option);
+  });
+  customFontLibrary.list().forEach((font) => {
+    const option = document.createElement('option');
+    option.value = font.family;
+    option.textContent = `自定义 · ${font.name}`;
+    option.dataset.fontResourceId = font.id;
+    elements.nodeFontFamily.append(option);
+  });
+  if (selected && ![...elements.nodeFontFamily.options].some((option) => option.value === selected)) {
+    const option = document.createElement('option');
+    option.value = selected;
+    option.textContent = selected;
+    option.dataset.fontResourceId = component?.style?.fontResourceId ?? '';
+    elements.nodeFontFamily.append(option);
+  }
+  elements.nodeFontFamily.value = selected || elements.nodeFontFamily.options[0]?.value || '';
 }
 
 function appendCustomFontOption(font, { select = true } = {}) {
@@ -3001,20 +3359,27 @@ function appendCustomFontOption(font, { select = true } = {}) {
   option.dataset.fontResourceId = font.id;
   option.selected = select;
   elements.textFontFamily.append(option);
+  replaceNodeFontFamilyOptions(projectFontResolver.getSystemCatalog().families);
   textComponentPreview.render();
 }
 
+/* [DIY停用-单字体文件导入] 原实现每次只处理 FileList 的第一项；保留旧代码供回溯，多选导入改由下方 loadCustomFontFiles 负责。
 async function loadCustomFontFile(file, target = 'text') {
-  const trigger = target === 'button-child' ? elements.buttonChildLoadCustomFont : elements.loadCustomFont;
+  const trigger = target === 'button-child' ? elements.buttonChildLoadCustomFont : (target === 'node' ? elements.nodeLoadCustomFont : elements.loadCustomFont);
   trigger.disabled = true;
   trigger.textContent = '加载中…';
   try {
     const font = await customFontLibrary.addFile(file);
     if (!font) return;
-    appendCustomFontOption(font, { select: target === 'text' });
+    appendCustomFontOption(font, { select: target !== 'button-child' });
     if (target === 'button-child') {
       syncButtonChildTextFontOptions(font.family);
       updateButtonChildTextDefinition();
+    }
+    if (target === 'node') {
+      replaceNodeFontFamilyOptions(projectFontResolver.getSystemCatalog().families);
+      elements.nodeFontFamily.value = font.family;
+      updateSelectedFontNodeFamily();
     }
     trigger.textContent = `已加载 ${customFontLibrary.list().length}`;
     trigger.title = `${font.name} 已加入字体下拉框`;
@@ -3025,17 +3390,95 @@ async function loadCustomFontFile(file, target = 'text') {
     trigger.disabled = false;
   }
 }
+*/
+
+// [DIY新增-字体控件多文件导入] 逐个加载用户一次选中的所有字体文件；单个文件失败不阻断其余字体。
+async function loadCustomFontFiles(files, target = 'text') {
+  const list = Array.from(files || []);
+  if (!list.length) return;
+  const trigger = target === 'button-child' ? elements.buttonChildLoadCustomFont : (target === 'node' ? elements.nodeLoadCustomFont : elements.loadCustomFont);
+  const loadedFonts = [];
+  const failedFiles = [];
+  trigger.disabled = true;
+  trigger.textContent = `加载中 0/${list.length}…`;
+  try {
+    for (let index = 0; index < list.length; index += 1) {
+      const file = list[index];
+      try {
+        const font = await customFontLibrary.addFile(file);
+        if (!font) {
+          failedFiles.push(file.name || `第 ${index + 1} 个文件`);
+        } else {
+          loadedFonts.push(font);
+          appendCustomFontOption(font, { select: target !== 'button-child' });
+          if (target === 'button-child') {
+            syncButtonChildTextFontOptions(font.family);
+            updateButtonChildTextDefinition();
+          }
+          if (target === 'node') {
+            replaceNodeFontFamilyOptions(projectFontResolver.getSystemCatalog().families);
+            elements.nodeFontFamily.value = font.family;
+            updateSelectedFontNodeFamily();
+          }
+        }
+      } catch {
+        failedFiles.push(file.name || `第 ${index + 1} 个文件`);
+      }
+      trigger.textContent = `加载中 ${index + 1}/${list.length}…`;
+    }
+
+    if (loadedFonts.length) {
+      trigger.textContent = `已加载 ${customFontLibrary.list().length}`;
+      trigger.title = `本次成功加载 ${loadedFonts.length} 个字体文件${failedFiles.length ? `，${failedFiles.length} 个文件失败` : ''}`;
+    } else {
+      trigger.textContent = '字体加载失败';
+      trigger.title = failedFiles.length
+        ? `以下字体文件加载失败：${failedFiles.join('、')}`
+        : '请确认所选字体文件格式正确且浏览器允许加载';
+    }
+  } finally {
+    trigger.disabled = false;
+  }
+}
+
+async function loadCustomFontDirectory(files) {
+  const list = Array.from(files || []);
+  const directoryName = list.find((file) => file.webkitRelativePath)?.webkitRelativePath?.split('/')[0] || '已选择字体目录';
+  try {
+    const fonts = await customFontLibrary.addFiles(list, { label: directoryName });
+    if (!fonts.length) return;
+    const catalog = projectFontResolver.getSystemCatalog();
+    replaceFontFamilyOptions(catalog.families.length ? catalog.families : []);
+    elements.loadCustomFont.textContent = `已加载 ${customFontLibrary.list().length}`;
+  } catch {
+    showProjectFileMessage('字体目录中存在无法加载的字体文件。');
+  }
+}
 
 async function loadSystemFontFamilies(target = 'text') {
-  const trigger = target === 'button-child' ? elements.buttonChildReadSystemFonts : elements.readSystemFonts;
+  const trigger = target === 'button-child' ? elements.buttonChildReadSystemFonts : (target === 'node' ? elements.nodeReadSystemFonts : elements.readSystemFonts);
   trigger.disabled = true;
   trigger.textContent = '读取中…';
-  const { families, source } = await readSystemFontFamilies();
-  replaceFontFamilyOptions(families);
-  trigger.textContent = source === 'system' ? `系统字体 ${families.length}` : '常见字体列表';
-  trigger.title = source === 'system' ? '已读取浏览器允许访问的系统字体' : '浏览器未授予系统字体访问权限，正在显示常见字体';
-  trigger.disabled = false;
-  systemFontReadAttempted = true;
+  try {
+    return applySystemFontCatalog(await readSystemFontFamilies());
+  } finally {
+    // 按钮始终保留固定动作文案；读取结果只体现在下拉列表、title 与工程读取进度中。
+    trigger.textContent = '读取系统字体';
+    trigger.title = hasLoadedSystemFontCatalog()
+      ? '已读取浏览器允许访问的系统字体'
+      : '尚未取得系统字体访问权限，点击可再次请求';
+    trigger.disabled = false;
+  }
+}
+
+function applySystemFontCatalog(catalog) {
+  const normalizedCatalog = projectFontResolver.setSystemCatalog(catalog);
+  replaceFontFamilyOptions(normalizedCatalog.families);
+  return normalizedCatalog;
+}
+
+function hasLoadedSystemFontCatalog() {
+  return projectFontResolver.getSystemCatalog()?.source === 'system';
 }
 
 function setTextEditorValues(component) {
@@ -4290,21 +4733,7 @@ async function renderDDImagePreview(node) {
 
   if (node.type === '文字') {
     const component = getFontNodeComponent(node);
-    elements.ddImageName.textContent = component?.name ?? '未找到字体控件';
-    elements.ddImageInfo.textContent = component ? `${component.style.family} · ${component.style.size}px · 独立节点配置` : '字体控件资源不可用';
-    const preview = document.createElement('span');
-    preview.className = 'scene-font-text inspector-font-preview';
-    if (component) {
-      preview.textContent = component.text;
-      preview.style.fontFamily = component.style.family;
-      preview.style.fontSize = `${component.style.size}px`;
-      preview.style.fontWeight = component.style.weight;
-      preview.style.fontStyle = component.style.italic ? 'italic' : 'normal';
-      preview.style.color = component.style.color;
-      preview.style.webkitTextStroke = '0 transparent';
-      preview.style.textShadow = getFontTextEffects(component.style);
-    }
-    elements.ddImagePreview.replaceChildren(preview);
+    renderInspectorFontPreview(component);
     return;
   }
 
@@ -4369,6 +4798,56 @@ function syncButtonNodeProperties(node) {
   elements.buttonComponentReference.textContent = component?.name ?? '未找到按钮控件';
   elements.buttonComponentReference.title = component ? `定位到“${component.name}”` : '未找到按钮控件';
   syncDisabledCondition(node);
+}
+
+function syncFontNodeProperties(node) {
+  const component = getFontNodeComponent(node);
+  if (!component) {
+    elements.nodeFontFamily.replaceChildren();
+    elements.nodeFontSource.textContent = '';
+    return;
+  }
+  replaceNodeFontFamilyOptions(projectFontResolver.getSystemCatalog().families);
+  const font = component.style?.fontResourceId ? customFontLibrary.get(component.style.fontResourceId) : customFontLibrary.getByFamily(component.style?.family);
+  elements.nodeFontSource.textContent = font ? `自定义 · ${font.name}` : '系统字体';
+  renderInspectorFontPreview(component);
+}
+
+// [DIY文字属性预览] 字体下拉框下方必须始终展示当前文字节点的真实字体效果，不能保留贴图资源的等待占位。
+function renderInspectorFontPreview(component) {
+  elements.ddImageName.textContent = component?.name ?? '未找到字体控件';
+  elements.ddImageInfo.textContent = component ? `${component.style.family} · ${component.style.size}px · 字体预览` : '字体控件资源不可用';
+  const preview = document.createElement('span');
+  preview.className = 'scene-font-text inspector-font-preview';
+  if (component) {
+    preview.textContent = component.text || '示例文字';
+    preview.style.fontFamily = component.style.family;
+    preview.style.fontSize = `${component.style.size}px`;
+    preview.style.fontWeight = component.style.weight;
+    preview.style.fontStyle = component.style.italic ? 'italic' : 'normal';
+    preview.style.color = component.style.color;
+    preview.style.webkitTextStroke = '0 transparent';
+    preview.style.textShadow = getFontTextEffects(component.style);
+  }
+  elements.ddImagePreview.replaceChildren(preview);
+}
+
+function updateSelectedFontNodeFamily() {
+  const node = activeNodeId ? getNode(activeNodeId) : null;
+  const component = getFontNodeComponent(node);
+  if (!node || !component) return;
+  const historyBefore = captureProjectHistorySnapshot();
+  const selected = elements.nodeFontFamily.selectedOptions[0];
+  const next = structuredClone(component);
+  next.style = {
+    ...next.style,
+    family: elements.nodeFontFamily.value,
+    fontResourceId: selected?.dataset.fontResourceId || null,
+  };
+  node.fontComponent = next;
+  renderSceneNodes();
+  selectNode(node.id);
+  recordProjectHistoryFromSnapshot(historyBefore);
 }
 
 function revealSelectedButtonComponent() {
@@ -4886,6 +5365,7 @@ function selectNode(nodeId) {
     syncNodeLockToggle(null);
     syncSelectedButtonEdit(null);
     syncButtonNodeProperties(null);
+    syncFontNodeProperties(null);
     elements.statusCoordinate.textContent = '—';
     void renderDDImagePreview(null);
     return;
@@ -4916,6 +5396,7 @@ function selectNode(nodeId) {
   syncNodeLockToggle(node);
   syncSelectedButtonEdit(node);
   syncButtonNodeProperties(node);
+  syncFontNodeProperties(node);
   elements.statusCoordinate.textContent = `${node.x}, ${node.y}`;
   void renderDDImagePreview(node);
 }
@@ -5839,19 +6320,31 @@ function attachEvents() {
   });
   elements.createFontComponent.addEventListener('click', createFontComponentFromEditor);
   elements.readSystemFonts.addEventListener('click', () => {
-    if (!systemFontReadAttempted) void loadSystemFontFamilies();
+    // 手动入口必须始终可以重试，方便用户在先前拒绝权限后重新允许。
+    void loadSystemFontFamilies();
   });
+  elements.nodeReadSystemFonts.addEventListener('click', () => {
+    // 不以旧的尝试状态短路；此处应可再次触发浏览器的系统字体权限流程。
+    void loadSystemFontFamilies('node');
+  });
+  elements.nodeLoadCustomFont.addEventListener('click', () => {
+    pendingCustomFontTarget = 'node';
+    elements.customFontInput.value = '';
+    elements.customFontInput.click();
+  });
+  elements.nodeFontFamily.addEventListener('change', updateSelectedFontNodeFamily);
   elements.loadCustomFont.addEventListener('click', () => {
     pendingCustomFontTarget = 'text';
     elements.customFontInput.value = '';
     elements.customFontInput.click();
   });
+  /* [DIY停用-普通用户字体目录导入事件] 字体控件不再显示或绑定“加载字体目录”；工程缺失字体弹窗仍使用 customFontDirectoryInput。
+  elements.loadCustomFontDirectory.addEventListener('click', () => {
+    elements.customFontDirectoryInput.value = '';
+    elements.customFontDirectoryInput.click();
+  });
+  */
   elements.buttonChildReadSystemFonts.addEventListener('click', () => {
-    if (systemFontReadAttempted) {
-      const child = getActiveButtonChildText();
-      if (child) syncButtonChildTextFontOptions(child.style?.family ?? 'Microsoft YaHei');
-      return;
-    }
     void loadSystemFontFamilies('button-child');
   });
   elements.buttonChildLoadCustomFont.addEventListener('click', () => {
@@ -5859,9 +6352,10 @@ function attachEvents() {
     elements.customFontInput.value = '';
     elements.customFontInput.click();
   });
+  // [DIY调整-字体控件多选导入事件] 一次把文件选择器返回的全部字体交给批量加载流程。
   elements.customFontInput.addEventListener('change', () => {
-    const [file] = elements.customFontInput.files;
-    if (file) void loadCustomFontFile(file, pendingCustomFontTarget);
+    const files = elements.customFontInput.files;
+    if (files?.length) void loadCustomFontFiles(files, pendingCustomFontTarget);
   });
   [
     elements.textComponentContent,
@@ -6482,6 +6976,7 @@ async function downloadProjectForDebug(name = 'DIYPackMaker-调试工程') {
   const projectDocument = await buildProjectDocument({
     snapshot: captureProjectHistorySnapshot(),
     customAssetLibrary,
+    customFontLibrary,
     name: fileName.replace(PROJECT_FILE_EXTENSION, ''),
     createdAt: currentProjectCreatedAt,
   });
@@ -6495,6 +6990,7 @@ window.DIYPackMakerDebug = Object.assign(window.DIYPackMakerDebug ?? {}, {
   exportProjectDocument: () => buildProjectDocument({
     snapshot: captureProjectHistorySnapshot(),
     customAssetLibrary,
+    customFontLibrary,
     name: currentProjectName,
     createdAt: currentProjectCreatedAt,
   }),
@@ -6507,4 +7003,8 @@ new ResizeObserver(() => {
   if (activeButtonDraft) renderButtonLivePreview();
 }).observe(elements.buttonLiveCanvas);
 updateCanvasWorkspaceWidth();
+/* [DIY停用-页面启动直接检查资源] 旧流程可能在系统字体读取弹窗上方叠加本地资源弹窗；现改为字体门禁完成后再恢复资源绑定。
 void restoreSavedResourceBinding();
+*/
+// [DIY新增-页面启动系统字体门禁] 每次网页打开都要求用户在直接点击中尝试读取系统字体；完成后再进入编辑器并恢复本地资源。
+systemFontStartupController.open();
