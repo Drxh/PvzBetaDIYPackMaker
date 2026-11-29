@@ -1210,3 +1210,375 @@
 - 文件名：`DIYPackMaker_Update_v1.4.14_20261124-014347.zip`。
 - 仅包含本轮实际修改文件；ZIP 根目录仅包含 `update-manifest.json` 与 `payload/`。
 - 每个 payload 文件均记录精确字节数与 SHA-256；打包后逐项核验清单、路径安全、文件内容和 ZIP CRC。
+
+
+## 2026-11-29：读取工程按钮触发系统字体读取（v1.4.15）
+
+### 本轮基线与范围
+
+- 基于 `main` 分支提交 `46b50a902b2fd5d51ba1c3da1ce38ccb9d21b0d2` 对应的最新 DIYPackMaker 源码归档继续。
+- 本轮只修复「读取工程」操作中的系统字体读取时机与重复调用问题；不修改工程 JSON 格式、自定义字体文件恢复规则、字体缺失处理策略或其他控件功能。
+- 保留归档中原有未提交/未跟踪文件和用户已有修改；没有重置 Git 工作区，也没有修改 `src/resources/ddimage-catalog.js`、ExtraDIYList、DLL 或游戏运行时 JSON。
+- 未启动浏览器或游戏；按项目约定执行 Node 测试与静态检查。
+
+### 问题原因
+
+- 旧流程在隐藏的 `projectFileInput` 触发 `change` 后才调用 `readSystemFontFamilies()`。此时已经离开「读取工程」按钮的直接用户手势，浏览器可能不再允许 `queryLocalFonts()` 弹出系统字体授权。
+- 旧流程用 `hasLoadedSystemFontCatalog()` 决定是否跳过读取：如果此前已经成功读取过字体，本次点击不会重新触发；如果读取结果是 fallback，原生资源绑定后重新进入 `requestProjectLoad()` 又会再次调用，造成不读取或重复读取。
+
+### 实现内容
+
+#### 系统字体读取时机
+
+- `app.js`：将系统字体读取入口移动到 `#openProject` 的 click 事件中，并且先调用 `projectFontResolver.beginProjectLoadFontRead()`，再打开 `#projectFileInput`。
+- `src/editor/project-font-resolver.js`：新增 `beginProjectLoadFontRead()`。该方法在调用栈内同步执行 `readSystemFontFamilies()`，确保底层 `queryLocalFonts()` 在用户点击时立即发起；异步完成后统一写入系统字体目录并回调刷新字体下拉框。
+- 每次新的「读取工程」按钮点击都会发起一次新读取，不再因为已有 system catalog 而跳过。浏览器不支持 API 或权限被拒绝时，继续使用现有 fallback 字体目录。
+
+#### 单次结果复用与重入保护
+
+- 新增 `consumeProjectLoadFontRead()`：文件选择 `change` 只消费按钮点击时创建的 Promise，并将其传给 `requestProjectLoad()`；不在 `change` 事件中二次调用 `queryLocalFonts()`。
+- `requestProjectLoad(file, systemFontCatalogPromise)` 只等待已发起的 Promise，然后进行字体引用比对；本函数不再自行启动系统字体读取。
+- 原生资源绑定完成后重新进入 `requestProjectLoad(pendingProjectFile)` 时不传入新的字体读取 Promise，直接使用 resolver 已保存的系统字体目录；即使此前结果为 fallback，也不会再次请求。
+- 新增 `cancelProjectLoadFontRead()`：取消文件选择时清除待消费标记，下次点击会重新发起读取。
+- 通过请求序号隔离过期异步结果，避免较早一次读取晚于新一次完成时覆盖新目录。
+- 旧版在文件选择 `change` 中启动字体读取的事件接线保留为注释，并标明失去用户激活及 fallback 重入重复请求的原因。
+
+### 测试
+
+- 扩展 `tests/project-font-resolver.test.js`，验证：
+  - 按钮 click 对应的 begin 调用会同步启动读取函数；文件选择消费的是同一个 Promise。
+  - 已有系统字体目录时，新的读取工程点击仍会重新读取一次。
+  - fallback 结果在资源绑定重入时只复用、不重试。
+  - 取消文件选择后再次点击会启动新请求；过期请求不能覆盖新目录。
+- 新增 `tests/project-load-font-integration.test.js`，验证：
+  - `#openProject` click 在打开文件选择器前启动系统字体读取。
+  - `change` 事件只消费 Promise，不直接读取系统字体。
+  - `requestProjectLoad()` 只等待既有结果；资源绑定重入不再次请求。
+  - 文件选择取消会清除待消费状态。
+  - `project-font-resolver.js` 在 `app.js` 前加载，两个脚本缓存版本已更新。
+
+### 静态验证
+
+- `node --test tests/*.test.js`：162 项通过，0 失败。
+- 项目全部 51 个 JavaScript 文件执行 `node --check`：通过。
+- HTML 解析：310 个 ID，无重复；37 个本地脚本/样式引用全部存在。
+- CSS 静态解析：1205 条规则，无 parser errors。
+- 本轮相关文件 `app.js`、`index.html` 的 Git 空白检查通过；新增 resolver 与测试文件未发现行尾空白。
+- 全局 `git diff --check` 会报告归档原有 `src/resources/ddimage-catalog.js` 的 CRLF 行尾空白；该文件属于本轮前已有用户修改，本轮未触碰，未为消除检查提示而改写它。
+- 未启动浏览器或游戏；系统字体权限弹窗与文件选择器在真实 Chrome 中的并行行为仍需用户本机验收。
+
+### 本轮修改文件
+
+- `app.js`
+- `index.html`
+- `src/editor/project-font-resolver.js`
+- `tests/project-font-resolver.test.js`
+- `tests/project-load-font-integration.test.js`（新增）
+- `DIYPackMaker_WorkLog.md`
+
+### 更新包
+
+- 版本：`v1.4.15`。
+- 文件名：`DIYPackMaker_Update_v1.4.15_20261129-130426.zip`。
+- 只包含上述本轮修改文件；ZIP 根目录仅包含 `update-manifest.json` 与 `payload/`。
+- 每个 payload 文件均记录实际字节数与 SHA-256；打包后需重新核验 manifest、路径安全、文件内容与 ZIP CRC。
+
+
+## 2026-11-29：读取工程重复申请系统字体权限修复（v1.4.16）
+
+### 本轮基线与问题确认
+
+- 以 v1.4.15 更新包应用后的源码为本轮基线；继续保留归档中的用户未提交修改、未跟踪文件和既有删除状态。
+- 用户在真实 Chrome 中确认实际顺序为：系统字体权限请求（B）→ Windows 工程文件选择器（A）→ 工程读取进度阶段再次出现系统字体权限请求（B）。
+- 本轮只修复「读取工程」期间重复触发系统字体权限请求；不改变系统字体目录格式、字体缺失策略、自定义字体导入或工程 JSON。
+
+### 根因
+
+- v1.4.15 的 `consumeProjectLoadFontRead()` 在文件选择 `change` 时立即将 `pendingProjectLoadFontRead` 清空。
+- 此时工程读取与字体检查仍在进行，但 resolver 已经丢失本次请求的活动状态；如果按钮 click/事件发生重复触发，`beginProjectLoadFontRead()` 会把它当成新会话，再次调用 `readSystemFontFamilies()`，从而可能再次触发 `queryLocalFonts()`。
+- 原 app.js 也没有从打开文件选择器一直覆盖到字体检查结束的显式会话锁，不能拦截同一读取过程中的重复点击。
+
+### 实现内容
+
+#### 单次读取会话锁
+
+- 修改 `src/editor/project-font-resolver.js`：
+  - `beginProjectLoadFontRead()` 检测到现有工程读取会话时，直接返回原 attempt / Promise，不再调用 `readSystemFontFamilies()`。
+  - `consumeProjectLoadFontRead()` 只返回当前 Promise，不再清空活动请求。
+  - 新增 `finishProjectLoadFontRead(readPromise)`；仅当传入 Promise 与当前会话一致时才释放锁，避免旧请求结束时误清除新请求。
+  - `cancelProjectLoadFontRead()` 取消当前待消费状态并推进请求序号，旧请求迟到结果不能覆盖新目录。
+  - 保留新一次明确点击可重新读取、旧请求序号隔离和 fallback 目录兼容。
+
+#### 工程读取事件保护
+
+- 修改 `app.js`：
+  - 新增 `projectLoadFontReadSessionActive`，在读取工程按钮 click 时先锁定，再同步启动系统字体读取并打开文件选择器。
+  - 会话锁活动期间忽略重复点击，避免第二次授权请求与第二个文件选择器。
+  - 文件选择 `change` 取得原 Promise，但不释放锁；工程字体检查流程在 `finally` 中调用 `finishProjectLoadFontRead()` 并释放 app 层锁。
+  - 用户取消文件选择时同步清除 resolver 与 app 两层状态。
+  - 原生资源绑定后的 `requestProjectLoad(pendingProjectFile)` 重入仍不携带新 Promise，只复用已取得的系统字体目录。
+  - 42% 进度文案改为“正在复用系统字体目录”，明确本阶段只等待本次读取结果，不会再次请求权限。
+
+#### 缓存与测试
+
+- 修改 `index.html`：将 `project-font-resolver.js` 与 `app.js` 缓存版本更新为 `20261129-175800`。
+- 更新 `tests/project-font-resolver.test.js`：覆盖重复 begin、重复 consume、文件选择后会话锁保持、结束后释放、下一次明确点击可重新读取、fallback 不重试、取消后新请求以及旧请求不能清除新请求。
+- 更新 `tests/project-load-font-integration.test.js`：检查按钮重复点击拦截、change 不提前释放锁、字体检查 finally 释放锁、资源绑定重入不再请求，以及进度文案明确复用。
+
+### 验证结果
+
+- `node --test tests/*.test.js`：163 项通过，0 失败。
+- 项目全部 51 个 JavaScript 文件执行 `node --check`：通过。
+- HTML 解析：310 个 ID，无重复；36 个本地脚本/样式引用全部存在。
+- CSS 静态解析：1205 条顶层规则，无 parser errors。
+- `git diff --check -- app.js index.html`：通过；未改写归档中其他用户已有修改文件。
+- 未启动浏览器或游戏；需要用户再次在真实 Chrome 中验证授权请求只出现一次，再打开 Windows 文件选择器。
+
+### 本轮修改文件
+
+- `app.js`
+- `index.html`
+- `src/editor/project-font-resolver.js`
+- `tests/project-font-resolver.test.js`
+- `tests/project-load-font-integration.test.js`
+- `DIYPackMaker_WorkLog.md`
+
+### 更新包
+
+- 版本：`v1.4.16`。
+- 文件名：`DIYPackMaker_Update_v1.4.16_20261129-175800.zip`。
+- 仅包含本轮上述 6 个实际修改文件；ZIP 根目录只能包含 `update-manifest.json` 与 `payload/`。
+- 每个 payload 文件记录实际字节数与 SHA-256；打包后核验清单、路径安全、文件内容和 ZIP CRC。
+
+
+## 2026-11-29：读取工程仅在文件选中后读取系统字体（v1.4.17）
+
+### 本轮需求与基线
+
+- 基于 v1.4.16 更新包应用后的 DIYPackMaker 工作区继续修改，保留已有未提交/未跟踪文件及用户既有删除状态。
+- 用户在真实 Chrome 中确认此前顺序为：第一次系统字体授权 B → Windows 工程文件选择器 A → 工程读取进度阶段第二次系统字体授权 B。
+- 用户明确本轮只需要保留文件选中后、工程读取进度阶段的那次字体读取；读取工程按钮 click 时不需要读取系统字体。
+- 本轮只调整工程读取中的系统字体读取触发时机，不修改系统字体目录格式、字体缺失策略、自定义字体恢复规则或工程 JSON。
+
+### 实现内容
+
+- `app.js`：
+  - 「读取工程」按钮 click 现在只清空并打开 `projectFileInput`，不调用字体读取函数，也不打开系统字体授权窗口。
+  - 文件选择器返回有效文件后，调用 `requestProjectLoad(file, { refreshSystemFonts: true })`。
+  - `requestProjectLoad()` 先显示工程读取进度，再在 42%「正在读取系统字体」阶段同步调用唯一的 `beginProjectLoadFontRead()`；该调用发生在本函数第一个 `await` 之前，以保留文件选择操作的用户激活。
+  - 工程字体检查等待同一个 Promise；`finally` 结束后释放 resolver 会话锁与 app 层锁。
+  - 原生资源绑定完成后的恢复调用仍使用 `requestProjectLoad(pendingProjectFile)` 默认参数，不会再次读取系统字体。
+  - 用户取消文件选择时不发起系统字体读取，只清理可能残留的会话状态。
+- `src/editor/project-font-resolver.js`：更新触发时机注释，说明读取必须在文件选择 change 同步进入工程加载后、任何 await 之前发起；重复调用继续复用同一 Promise。
+- `index.html`：更新 `project-font-resolver.js` 与 `app.js` 的缓存版本为 `20261129-182400`。
+- `tests/project-load-font-integration.test.js`：改为验证按钮 click 不读取字体、文件选中后在进度阶段发起读取、读取调用发生在第一个 await 之前、工程读取流程只有一个 begin 入口、取消文件选择不读取以及资源绑定恢复不重复读取。
+- `tests/project-font-resolver.test.js`：更新测试命名与说明，使其对应工程读取阶段触发，而非按钮 click 触发。
+
+### 验证结果
+
+- `node --test tests/*.test.js`：163 项通过，0 失败。
+- 项目全部 51 个 JavaScript 文件执行 `node --check`：通过。
+- HTML 解析：310 个 ID，无重复；36 个本地脚本/样式引用全部存在。
+- CSS 静态解析：1205 条顶层规则，无 parser errors。
+- `git diff --check -- app.js index.html`：通过。
+- 未启动浏览器或游戏；最终仍需用户在真实 Chrome 中确认：点击读取工程不再弹出字体授权，选中文件后进度阶段只弹出一次字体授权。
+
+### 本轮修改文件
+
+- `app.js`
+- `index.html`
+- `src/editor/project-font-resolver.js`
+- `tests/project-font-resolver.test.js`
+- `tests/project-load-font-integration.test.js`
+- `DIYPackMaker_WorkLog.md`
+
+### 更新包
+
+- 版本：`v1.4.17`。
+- 文件名：`DIYPackMaker_Update_v1.4.17_20261129-182400.zip`。
+- 只包含上述本轮实际修改文件；ZIP 根目录只能包含 `update-manifest.json` 与 `payload/`。
+- 每个 payload 文件均记录实际字节数与 SHA-256；打包后核验清单、路径安全、文件内容和 ZIP CRC。
+
+
+## 2026-11-29：系统字体读取改为每次网页启动时执行（v1.4.18）
+
+### 本轮需求与基线
+
+- 基于 v1.4.17 更新包应用后的源码继续修改，保留归档中的用户未提交/未跟踪文件及既有删除状态。
+- 用户不再要求在“读取工程”流程内申请系统字体权限，改为每次网页打开时要求读取系统字体。
+- 本轮只调整系统字体读取生命周期与工程读取的字体目录来源；不改变系统字体目录结构、字体缺失策略、自定义字体导入、工程 JSON、DLL 或运行时行为。
+
+### 方案与浏览器限制
+
+- Chrome 的 Local Font Access API 需要明确的用户操作；网页不能在没有用户手势时静默读取本机字体。
+- 因此每次页面打开先显示一个不可跳过的系统字体读取门禁。用户点击“读取系统字体”时，控制器在同一个 click 处理器调用栈中同步执行 `readSystemFontFamilies()`，由该函数直接调用 `queryLocalFonts()`。
+- 读取完成后自动关闭门禁并进入编辑器，不需要第二次确认点击。
+- 浏览器不支持该 API、用户拒绝权限或读取返回 fallback 时，应用常见字体列表并继续进入编辑器；若目录应用本身发生异常，则提示刷新页面。
+- 页面启动字体读取完成前，不启动本地 `resources.xml` / `images` 恢复，避免本地资源弹窗覆盖字体门禁；用户完成字体读取后才继续恢复原有本地资源绑定。
+
+### 实现内容
+
+- 新增 `src/resources/system-font-startup-controller.js`：
+  - 每次页面打开调用 `open()` 显示启动门禁。
+  - 只在“读取系统字体”按钮 click 处理器内直接调用读取函数；调用发生在任何 `await`、Promise 回调或定时器之前。
+  - 使用单个 `readPromise` 防止同一页面启动过程重复读取。
+  - 系统字体目录应用成功后自动关闭弹窗并执行 `onContinue`；fallback 目录同样自动继续，不再次申请权限。
+  - 拦截 Escape 取消，避免用户意外绕过本轮启动读取。
+- 修改 `index.html`：新增启动字体门禁对话框与状态文本；在 `system-font-catalog.js` 后、`app.js` 前加载新控制器；更新 CSS / app.js 缓存版本为 `20261129-200400`。
+- 修改 `app.js`：
+  - 创建启动字体控制器，并在页面初始化完成后打开门禁。
+  - 将 `restoreSavedResourceBinding()` 移到门禁完成回调中，避免页面启动时同时弹出本地资源对话框。
+  - “读取工程”按钮及文件选择 change 事件现在只负责选择/解析工程文件，不调用 `beginProjectLoadFontRead()` 或 `readSystemFontFamilies()`。
+  - `requestProjectLoad()` 只从 `projectFontResolver.getSystemCatalog()` 读取本次页面启动已缓存的字体目录；原生资源绑定后的工程恢复重入也不再触发系统字体读取。
+  - 旧工程读取字体会话变量、旧 requestProjectLoad 实现、旧 click/change/cancel 事件接线均注释保留，并说明停用原因。
+- 修改 `styles.css`：新增启动门禁弹窗、状态提示和主题变量样式。
+- 修改 `README.md`：记录每次页面启动读取系统字体、浏览器用户手势要求、fallback 行为，以及工程读取复用缓存目录的规则。
+- 更新 `tests/project-load-font-integration.test.js`：覆盖每次启动显示门禁、门禁与本地资源恢复的先后关系、工程读取不再调用字体 API、启动控制器在 click 调用栈同步发起读取。
+- 新增 `tests/system-font-startup-controller.test.js`：覆盖页面打开不自动调用 API、一次 click 只发起一次读取、成功后自动进入编辑器、fallback 自动继续、重复事件不再次读取及 Escape 不可跳过。
+
+### 验证结果
+
+- `node --test tests/*.test.js`：166 项通过，0 失败。
+- 项目全部 53 个 JavaScript 文件执行 `node --check`：通过。
+- HTML 解析：314 个 ID，无重复；37 个本地脚本/样式引用全部存在。
+- CSS `tinycss2` 解析：1213 条顶层规则，无 parser errors。
+- 本轮修改文件 `git diff --check`：通过；未改写归档中原有用户修改的 `src/resources/ddimage-catalog.js`。
+- 未启动浏览器或游戏。仍需用户在真实 Chrome 中验收：每次刷新网页只出现启动字体读取门禁；点击一次后至多出现一次系统字体权限请求；读取完成自动进入编辑器；之后读取工程不再弹字体授权。
+
+### 本轮修改文件
+
+- `README.md`
+- `DIYPackMaker_WorkLog.md`
+- `app.js`
+- `index.html`
+- `styles.css`
+- `src/resources/system-font-startup-controller.js`（新增）
+- `tests/project-load-font-integration.test.js`
+- `tests/system-font-startup-controller.test.js`（新增）
+
+### 更新包
+
+- 版本：`v1.4.18`。
+- 文件名：`DIYPackMaker_Update_v1.4.18_20261129-200400.zip`。
+- 仅包含本轮上述 8 个实际修改/新增文件；ZIP 根目录只包含 `update-manifest.json` 与 `payload/`。
+- 每个 payload 文件均记录实际字节数与 SHA-256；打包后核验清单、路径安全、文件内容与 ZIP CRC。
+
+
+## 2026-11-29：精简页面启动系统字体提示文案（v1.4.19）
+
+### 本轮需求
+
+- 用户反馈 v1.4.18 的启动字体提示包含过多浏览器权限机制与 fallback 解释，要求只告诉用户必须读取系统字体。
+- 本轮仅修改启动门禁的用户可见文案，不调整系统字体读取时机、授权调用、fallback、页面启动顺序或工程读取逻辑。
+
+### 修改内容
+
+- `index.html`：将启动门禁副标题改为“进入编辑器前必须读取系统字体”。
+- 原有关于 Chrome 权限提示、浏览器安全限制及后备字体列表的两段说明以 HTML 注释保留，并标记停用原因；不再向用户显示。
+- 保留状态提示“等待读取系统字体。”及“读取系统字体”按钮。
+
+### 验证
+
+- 更新包内现有自动化测试：`node --test tests/*.test.js`，8/8 通过，0 失败。
+- `node --check`：`app.js`、`src/resources/system-font-startup-controller.js`、两个测试文件均通过。
+- HTML 结构解析通过；314 个 ID，无重复。
+- 启动提示文案检查通过：用户可见区域仅保留“进入编辑器前必须读取系统字体”；原有权限机制与后备策略说明已注释停用。
+- 未启动浏览器或游戏；本轮不改变字体读取行为。
+
+### 修改文件
+
+- `index.html`
+- `DIYPackMaker_WorkLog.md`
+
+### 更新包
+
+- 版本：`v1.4.19`。
+- 仅包含上述两个完整文件；ZIP 根目录仅包含 `update-manifest.json` 与 `payload/`。
+- manifest 记录每个文件的实际字节数与 SHA-256；打包后核验 ZIP CRC 与目录结构。
+
+
+## 2026-11-29：系统字体读取失败时禁止进入编辑器（v1.4.20）
+
+### 本轮需求
+
+- 用户明确要求：系统字体没有读取成功时不允许进入编辑器。
+- 点击 Chrome 系统字体访问提示中的“屏蔽/拒绝”，或浏览器不支持系统字体访问、读取 Promise 被拒绝、目录为空时，必须继续停留在启动字体读取界面。
+- 只有成功取得非空的真实系统字体目录，才允许关闭门禁并执行编辑器初始化。
+- 读取失败后允许用户重新点击“重新读取系统字体”；不得通过 fallback 字体列表绕过门禁。
+
+### 实现内容
+
+- `src/resources/system-font-startup-controller.js`：
+  - 保留旧版“读取失败后应用 fallback 并继续”的完整函数实现为注释，并标明停用原因。
+  - 新逻辑只接受 `source === 'system'` 且 `families` 为非空数组的读取结果。
+  - 在调用 `applyCatalog()` 前先验证原始结果，fallback、空目录和权限拒绝不会写入系统字体目录。
+  - 对目录应用结果再次验证，只有应用后的目录仍标记为 `system` 且包含至少一个字体家族才调用 `continueToEditor()`。
+  - 同步异常、异步拒绝、fallback、空目录或目录应用失败都会重置 `readPromise`，保持对话框打开，显示“系统字体读取失败，请重新读取。”，恢复按钮为“重新读取系统字体”。
+  - 失败后下一次点击会重新在 click 同步调用栈内触发 `readSystemFontFamilies()`；同一请求进行中仍由 Promise 锁防止重复请求。
+- `tests/system-font-startup-controller.test.js`：新增/调整屏蔽后停留并重试、Promise 拒绝后停留并重试、空系统字体目录拒绝进入等测试。
+- `tests/project-load-font-integration.test.js`：改为检查当前启用的 handler，验证它拒绝 fallback 与空目录，且仍在 click 同步调用栈发起读取。
+- `README.md`：将启动门禁规则更新为“必须成功取得非空系统字体目录才能进入编辑器”，明确失败时不得使用 fallback 放行。
+
+### 验证
+
+- 本轮针对启动控制器及工程读取集成测试执行 `node --test tests/system-font-startup-controller.test.js tests/project-load-font-integration.test.js`：11/11 通过，0 失败。
+- 对 `app.js`、`src/resources/system-font-startup-controller.js` 与两份测试文件执行 `node --check`：通过。
+- 本工作目录只包含 v1.4.19 更新包附带的两份测试，未包含完整项目的其余测试文件；因此不将本轮局部测试结果表述为全项目测试总数。
+- 未启动浏览器或游戏；需要用户在 Chrome 中确认点击“屏蔽”后门禁保持打开，重新授权并读取成功后才进入编辑器。
+
+### 本轮修改文件
+
+- `src/resources/system-font-startup-controller.js`
+- `tests/system-font-startup-controller.test.js`
+- `tests/project-load-font-integration.test.js`
+- `README.md`
+- `DIYPackMaker_WorkLog.md`
+
+### 更新包
+
+- 版本：`v1.4.20`。
+- 文件名：`DIYPackMaker_Update_v1.4.20_20261129-212931.zip`。
+- 更新包只包含本轮上述 5 个文件；ZIP 根目录只包含 `update-manifest.json` 与 `payload/`。
+- manifest 记录每个 payload 文件的实际字节数与 SHA-256；打包后核验清单、路径安全、文件内容及 ZIP CRC。
+
+
+## 2026-11-29：字体控件改为多选字体文件导入（v1.4.21）
+
+### 本轮需求
+
+- 用户指出字体控件中的“加载字体目录”入口对普通用户多余；字体目录组织方式属于开发维护用途，不应要求用户选择目录。
+- 普通用户只需要一次选择多个字体文件并批量加载。
+- 不改变系统字体读取门禁、系统字体目录读取、工程缺失字体修复或自定义字体资源存储格式。
+
+### 实现内容
+
+- `index.html`：
+  - 将字体控件中的“加载字体目录”按钮注释停用，不再向普通用户显示。
+  - “加载字体文件”按钮改为“加载字体文件（可多选）”，并通过 title 提示支持一次选择多个文件。
+  - `#customFontInput` 增加 `multiple`，允许一次选取多个 `.ttf`、`.otf`、`.woff`、`.woff2` 文件。
+  - 更新 `app.js` 缓存版本为 `20261129-213642`。
+- `app.js`：
+  - 将旧的单文件加载函数完整保留为注释，注明其只处理 FileList 第一项的原因。
+  - 新增 `loadCustomFontFiles(files, target)`，按选择顺序逐个调用现有 `customFontLibrary.addFile()`；每个成功字体均加入字体下拉框，并同步文字控件、节点或按钮子文字的现有字体选项。
+  - 单个字体文件加载失败时记录失败文件并继续处理后续文件；按钮显示处理进度和最终成功/失败数量。
+  - 文件选择 change 事件改为传入完整 FileList，不再只取第一项。
+  - 停用普通字体控件的“加载字体目录”按钮事件；`customFontDirectoryInput` 与目录加载函数仍保留给工程缺失字体修复/内部维护流程使用。
+- `README.md`：补充普通用户多选导入规则与目录选择能力的内部用途边界。
+- 新增 `tests/font-component-multi-file-import.test.js`：检查目录按钮不再处于活动 HTML、字体文件 input 启用 multiple、批量处理遍历整个 FileList、失败项不会中断后续文件，以及工程字体目录输入仍保留。
+
+### 验证
+
+- `node --test tests/*.test.js`：当前更新工作目录内 3 个测试文件、17/17 项通过（包含系统字体启动门禁、工程读取集成与本轮多文件导入检查）。
+- `node --check app.js`、系统字体启动控制器及两个集成测试文件：通过。
+- HTML 解析通过；313 个 ID，无重复；普通用户字体目录按钮不在活动 HTML 中；字体文件 input 启用 multiple；工程缺失字体修复所需的目录 input 仍保留。
+- CSS 解析通过；1213 条顶层规则，无解析错误；本轮未修改 CSS。
+- 未启动浏览器或游戏；需要用户在浏览器文件选择窗口中确认可按 Ctrl/Shift 多选字体文件，并确认所有成功字体均出现在字体下拉框。
+
+### 本轮修改文件
+
+- `index.html`
+- `app.js`
+- `README.md`
+- `DIYPackMaker_WorkLog.md`
+- `tests/font-component-multi-file-import.test.js`（新增）
+- `tests/project-load-font-integration.test.js`
