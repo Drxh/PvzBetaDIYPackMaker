@@ -112,6 +112,15 @@
       return scenes.find((scene) => scene.id === activeSceneId) ?? null;
     }
 
+    // [DIY删除依赖扫描] 场景菜单只公开轻量元信息；跨场景扫描条件体、按钮动作等编辑数据时，
+    // 必须通过此受控遍历入口读取真实节点，不能误用 getScenes() 导致删除引用被漏检。
+    function forEachNode(callback, { excludeSceneId = null } = {}) {
+      scenes.forEach((scene) => {
+        if (scene.id === String(excludeSceneId ?? '')) return;
+        scene.sceneState.nodes.forEach((node) => callback(scene, node));
+      });
+    }
+
     // [DIY新增-形状贴图资源同步] 形状资源换色或改尺寸时，所有场景中引用它的画布节点
     // 必须换用新生成的 SVG URL；资源卡片 URL 已回收，不能让旧节点继续指向旧 URL。
     function refreshImageResourcePreview(resourceId, objectUrl) {
@@ -128,8 +137,8 @@
       return updatedCount;
     }
 
-    // [DIY新增-画布按钮形状同步] 画布按钮保存了独立的控件快照；模板资源更新后，
-    // 也必须刷新这些快照中的状态贴图和子贴图，不能只更新左侧按钮模板。
+    // [DIY新增-画布按钮本地贴图同步] 画布按钮保存独立控件快照；形状/自定义贴图的
+    // 历史恢复都必须刷新状态贴图和子贴图，不能只更新左侧按钮模板。
     function refreshButtonImageResourceReference(resourceId, source) {
       if (!source?.objectUrl) return 0;
       let updatedCount = 0;
@@ -140,7 +149,7 @@
           let changed = false;
           const images = {};
           Object.entries(component.images ?? {}).forEach(([state, image]) => {
-            if (image?.source === 'shapes' && String(image.resourceId) === String(resourceId)) {
+            if (['shapes', 'custom'].includes(image?.source) && String(image.resourceId) === String(resourceId)) {
               images[state] = { ...image, name: source.name, objectUrl: source.objectUrl, ownsObjectUrl: false };
               changed = true;
               updatedCount += 1;
@@ -150,7 +159,7 @@
           });
           const children = (component.children ?? []).map((child) => {
             const image = child.image;
-            if (image?.source !== 'shapes' || String(image.resourceId) !== String(resourceId)) return child;
+            if (!['shapes', 'custom'].includes(image?.source) || String(image.resourceId) !== String(resourceId)) return child;
             changed = true;
             updatedCount += 1;
             return { ...child, image: { ...image, name: source.name, objectUrl: source.objectUrl, ownsObjectUrl: false } };
@@ -414,6 +423,7 @@
       setDefaultScene,
       getDefaultSceneId: () => defaultSceneId,
       getActiveScene,
+      forEachNode,
       refreshImageResourcePreview,
       refreshButtonImageResourceReference,
       countButtonImageResourceReferences,

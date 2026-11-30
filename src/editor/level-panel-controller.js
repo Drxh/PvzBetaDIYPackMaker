@@ -67,7 +67,7 @@
     return largestId + 1;
   }
 
-  function createLevelPanelController({ elements, variableLibrary, captureHistory, onMutation, validateBetaDiyFile }) {
+  function createLevelPanelController({ elements, variableLibrary, captureHistory, onMutation, validateBetaDiyFile, beforeDeleteLevel }) {
     let levels = [];
     let pendingFile = null;
     let activePage = 'file';
@@ -404,6 +404,36 @@
       });
     }
 
+    // [DIY新增-依赖删除清理] 变量删除确认后才调用；只删除无效的胜利变量设置，
+    // 由上层把按钮动作与关卡本体合并进同一条工程历史。
+    function removeVictoryVariableReferences(scope, variableId) {
+      let removedCount = 0;
+      levels = levels.map((level) => {
+        const nextActions = (level.victoryActions ?? []).filter((action) => {
+          const matched = action?.variable?.scope === scope && action?.variable?.id === variableId;
+          if (matched) removedCount += 1;
+          return !matched;
+        });
+        return nextActions.length === (level.victoryActions ?? []).length
+          ? level
+          : Object.freeze({ ...level, victoryActions: nextActions });
+      });
+      if (removedCount) renderLevelList();
+      return removedCount;
+    }
+
+    function deleteLevel(levelId) {
+      const removed = levels.find((level) => level.id === levelId);
+      if (!removed) return false;
+      // 依赖警告回调在快照建立后执行，确认后的动作清理与关卡删除会合并为一条历史。
+      const historyBefore = captureHistory?.();
+      if (beforeDeleteLevel?.(removed) === false) return false;
+      levels = levels.filter((level) => level.id !== removed.id);
+      renderLevelList();
+      onMutation?.(historyBefore, { historyLabel: `删除关卡 ${removed.name}` });
+      return true;
+    }
+
     function restoreSnapshot(snapshot) {
       levels = normalizeLevelSnapshot(snapshot);
       const restoredNextId = Number(snapshot?.nextId);
@@ -480,13 +510,7 @@
         }
         const remove = event.target.closest('[data-delete-level]');
         if (!remove) return;
-        const removed = levels.find((level) => level.id === remove.dataset.deleteLevel);
-        if (!removed) return;
-        // [DIY预留-关卡删除历史] 仅删除当前会话条目；恢复快照时可按名称/来源重新显示。
-        const historyBefore = captureHistory?.();
-        levels = levels.filter((level) => level.id !== removed.id);
-        renderLevelList();
-        onMutation?.(historyBefore, { historyLabel: `删除关卡 ${removed.name}` });
+        deleteLevel(remove.dataset.deleteLevel);
       });
       elements.closeLevelEdit.addEventListener('click', closeEditDialog);
       elements.cancelLevelEdit.addEventListener('click', closeEditDialog);
@@ -525,6 +549,8 @@
     return Object.freeze({
       attachEvents,
       getLevels: () => [...levels],
+      removeVictoryVariableReferences,
+      deleteLevel,
       getSnapshot,
       restoreSnapshot,
     });

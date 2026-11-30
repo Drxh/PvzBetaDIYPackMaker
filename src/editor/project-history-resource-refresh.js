@@ -18,6 +18,7 @@
       const changed = {
         variables: !snapshotsEqual(before?.variables, after?.variables),
         shapes: !snapshotsEqual(before?.shapeAssets, after?.shapeAssets),
+        customAssets: !snapshotsEqual(before?.customAssets, after?.customAssets),
         buttons: !snapshotsEqual(before?.buttonComponents, after?.buttonComponents),
         fonts: !snapshotsEqual(before?.fontComponents, after?.fontComponents),
       };
@@ -31,17 +32,19 @@
       const searchActive = Boolean(uiState.assetSearchQuery) && !uiState.pinnedButtonComponentId;
 
       // [DIY新增-搜索结果局部刷新] 搜索结果仅在历史控制的资源数据变化时刷新；渲染器负责复用原生/自定义 DOM 节点。
-      if (searchActive && (changed.shapes || changed.buttons)) {
+      if (searchActive && (changed.shapes || changed.customAssets || changed.buttons)) {
         action = 'search-results';
+      } else if (folder === 'custom' && changed.customAssets) {
+        action = 'custom';
       } else if (folder === 'shapes' && changed.shapes) {
         action = 'shapes';
       } else if (folder === 'button' && changed.buttons) {
         action = 'buttons';
       } else if (folder === 'text' && changed.fonts) {
         action = 'fonts';
-      } else if (folder === 'images' && changed.shapes) {
+      } else if (folder === 'images' && (changed.shapes || changed.customAssets)) {
         action = 'images-summary';
-      } else if (folder === 'root' && (changed.shapes || changed.buttons || changed.fonts)) {
+      } else if (folder === 'root' && (changed.shapes || changed.customAssets || changed.buttons || changed.fonts)) {
         action = 'root-summary';
       }
 

@@ -97,7 +97,19 @@ test('选择、切换场景与文件夹展开等 UI 状态不会单独写入历�
   assert.match(app, /delete normalized\.scenes\.activeSceneId/);
   assert.match(app, /scene\.activeNodeId = null/);
   assert.match(app, /delete entry\.expanded/);
+  // 关卡/自定义贴图的自增 ID 只是临时分配器；草稿里新增再撤销动作时不能生成“修改工程”。
+  assert.match(app, /delete normalized\.levels\.nextId/);
+  assert.match(app, /delete normalized\.levels\.nextVictoryActionId/);
+  assert.match(app, /delete normalized\.customAssets\.nextId/);
   assert.match(historyModule, /\[data-history-entry\], \[data-inspector-tab\]/);
+});
+
+test('真实的关卡与自定义贴图快照变化拥有明确历史名称，不回退为修改工程', () => {
+  assert.match(app, /if \(JSON\.stringify\(before\.customAssets\?\.assetIds\) !== JSON\.stringify\(after\.customAssets\?\.assetIds\)\)/);
+  assert.match(app, /return `新增贴图 \$\{getCustomAssetName\(addedId\)\}`/);
+  assert.match(app, /return `删除贴图 \$\{getCustomAssetName\(removedId\)\}`/);
+  assert.match(app, /if \(JSON\.stringify\(before\.levels\?\.levels\) !== JSON\.stringify\(after\.levels\?\.levels\)\)/);
+  assert.match(app, /return `修改关卡胜利变量 \$\{changed\.name\}`/);
 });
 
 test('连续拖动、连续输入由独立事件控制器在结束时统一提交', () => {

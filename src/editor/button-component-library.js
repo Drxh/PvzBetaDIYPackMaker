@@ -204,8 +204,8 @@
       return component;
     }
 
-    // [DIY新增-形状贴图引用刷新] 形状资源编辑后会替换临时 SVG URL；按钮状态贴图和子贴图
-    // 只保存资源 ID，因此按 ID 原位换成新 URL，避免按钮预览与画布按钮出现失效图片。
+    // [DIY新增-本地贴图引用刷新] 形状与自定义贴图都只保存稳定资源 ID；历史恢复或形状编辑
+    // 后按 ID 原位换成当前 URL，避免按钮预览与画布按钮出现失效图片。
     function refreshResourceReference(resourceId, source) {
       if (!source?.objectUrl) return 0;
       let updatedCount = 0;
@@ -214,7 +214,7 @@
         let changed = false;
         for (const state of BUTTON_IMAGE_STATES) {
           const image = component.images[state];
-          if (image?.source === 'shapes' && String(image.resourceId) === String(resourceId)) {
+          if (['shapes', 'custom'].includes(image?.source) && String(image.resourceId) === String(resourceId)) {
             images[state] = Object.freeze({ ...image, name: source.name, objectUrl: source.objectUrl, ownsObjectUrl: false });
             changed = true;
             updatedCount += 1;
@@ -224,7 +224,7 @@
         }
         const children = component.children.map((child) => {
           const image = child.image;
-          if (image?.source !== 'shapes' || String(image.resourceId) !== String(resourceId)) return child;
+          if (!['shapes', 'custom'].includes(image?.source) || String(image.resourceId) !== String(resourceId)) return child;
           changed = true;
           updatedCount += 1;
           return Object.freeze({ ...child, image: Object.freeze({ ...image, name: source.name, objectUrl: source.objectUrl, ownsObjectUrl: false }) });

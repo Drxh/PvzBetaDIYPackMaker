@@ -293,7 +293,13 @@
           </nav>
           <section class="button-action-variable-picker" id="buttonActionVariablePicker" hidden aria-label="选择变量">
             <header><b>选择变量</b><button id="closeButtonActionVariablePicker" type="button" aria-label="关闭变量选择">×</button></header>
-            <div id="buttonActionVariablePickerList"></div>
+            <input id="buttonActionVariableSearch" class="button-action-variable-search" type="search" autocomplete="off" placeholder="搜索变量名称、分区或类型" aria-label="搜索变量" />
+            <div id="buttonActionVariablePickerList" class="button-action-variable-list"></div>
+          </section>
+          <section class="button-action-variable-picker button-action-level-picker" id="buttonActionLevelPicker" hidden aria-label="选择关卡">
+            <header><b>选择关卡</b><button id="closeButtonActionLevelPicker" type="button" aria-label="关闭关卡选择">×</button></header>
+            <input id="buttonActionLevelSearch" class="button-action-level-search" type="search" autocomplete="off" placeholder="搜索关卡名称或文件名" aria-label="搜索关卡" />
+            <div id="buttonActionLevelPickerList" class="button-action-level-list"></div>
           </section>
         </div>
         <footer><button type="button" data-close-button-action-editor>关闭</button></footer>
@@ -717,6 +723,21 @@
         <h2 id="buttonDeleteTitle">删除控件？</h2>
         <p id="buttonDeleteMessage">删除后将无法继续编辑此按钮控件。</p>
         <div><button type="button" data-cancel-button-delete>取消</button><button type="button" class="button-delete-confirm" data-confirm-button-delete>删除</button></div>
+      </section>
+    </dialog>
+    <!-- [DIY新增-删除依赖提醒] 删除变量、场景或关卡时，先列出会失效的动作/条件；确认后统一清理。 -->
+    <dialog class="project-file-dialog dependency-delete-dialog" id="dependencyDeleteDialog" aria-labelledby="dependencyDeleteTitle">
+      <section class="project-file-shell">
+        <header><div><h2 id="dependencyDeleteTitle">删除引用提示</h2><p id="dependencyDeleteMessage"></p></div></header>
+        <div class="dependency-delete-body"><ul id="dependencyDeleteReferences"></ul></div>
+        <footer><button id="cancelDependencyDelete" type="button">取消</button><button id="confirmDependencyDelete" class="danger" type="button">删除并移除引用</button></footer>
+      </section>
+    </dialog>
+    <!-- [DIY新增-依赖删除进度] 确认后以独立进度窗口覆盖批量清理，避免大量引用时误判为卡死。 -->
+    <dialog class="project-file-dialog dependency-cleanup-dialog" id="dependencyCleanupDialog" aria-labelledby="dependencyCleanupTitle">
+      <section class="project-file-shell">
+        <header><div><h2 id="dependencyCleanupTitle">正在删除引用</h2><p id="dependencyCleanupStatus" role="status">准备清理引用…</p></div></header>
+        <div class="dependency-cleanup-body"><progress id="dependencyCleanupProgress" max="100" value="0"></progress></div>
       </section>
     </dialog>
     <dialog class="shape-editor-dialog" id="shapeEditorDialog" aria-labelledby="shapeEditorTitle">

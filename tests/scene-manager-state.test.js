@@ -141,6 +141,18 @@ test('多个场景的节点数组、图层树和选中状态相互隔离', () =>
   assert.equal(manager.getActiveScene().activeNodeId, 'B1');
 });
 
+test('受控节点遍历可读取所有场景的真实节点，并支持排除目标场景', () => {
+  const { manager } = createManager([{ id: 'first-node', name: '初始节点', type: '图片' }]);
+  const second = manager.createScenes({ name: '第二场景' }).activeScene;
+  second.sceneState.nodes.push({ id: 'second-node', name: '条件节点', type: '图片', visibleCondition: 'Save.555 == 5' });
+  const visited = [];
+  manager.forEachNode((scene, node) => visited.push(`${scene.id}:${node.id}`));
+  assert.deepEqual(Array.from(visited), ['scene_1:first-node', `${second.id}:second-node`]);
+  const excludingSecond = [];
+  manager.forEachNode((scene, node) => excludingSecond.push(`${scene.id}:${node.id}`), { excludeSceneId: second.id });
+  assert.deepEqual(Array.from(excludingSecond), ['scene_1:first-node']);
+});
+
 test('场景切换后 UI 刷新画布、图层和属性面板，并清除无选中节点状态', () => {
   // [DIY修复-Scenes 新结构断言] 不再依赖 details，真实点击回归由 scene-menu-interactions.test.js 覆盖。
   assert.match(htmlSource, /<div class="scene-dropdown" id="sceneDropdown"/);

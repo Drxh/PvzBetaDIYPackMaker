@@ -176,6 +176,12 @@
       return { entries: getEntries(), cursor, canUndo: cursor > 0, canRedo: cursor < entries.length, total: entries.length, savedEntryId };
     }
 
+    // [DIY历史缓存-可达快照] 资源缓存只允许在历史明确截断后回收。
+    // 返回初始快照与全部（含可重做）记录，供图片缓存按可达资源 ID 做一次安全清理。
+    function getSnapshots() {
+      return [cloneSnapshot(baseSnapshot), ...entries.map((entry) => cloneSnapshot(entry.snapshot))];
+    }
+
     function record(label, snapshot = capture()) {
       const nextSnapshot = cloneSnapshot(snapshot);
       const currentSnapshot = cursor === 0 ? baseSnapshot : entries[cursor - 1].snapshot;
@@ -240,7 +246,7 @@
       return getState();
     }
 
-    return Object.freeze({ record, undo, redo, jumpTo, reset, markSaved, getEntries, getTimeline, getState });
+    return Object.freeze({ record, undo, redo, jumpTo, reset, markSaved, getEntries, getTimeline, getState, getSnapshots });
   }
 
   window.PvzBetaDIYMaker = Object.assign(window.PvzBetaDIYMaker ?? {}, { createProjectHistory, createProjectHistoryEventController, resolveHistoryShortcut });

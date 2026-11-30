@@ -291,8 +291,13 @@ const elements = {
   nextButtonActionPage: document.querySelector('#nextButtonActionPage'),
   buttonActionPageStatus: document.querySelector('#buttonActionPageStatus'),
   buttonActionVariablePicker: document.querySelector('#buttonActionVariablePicker'),
+  buttonActionVariableSearch: document.querySelector('#buttonActionVariableSearch'),
   buttonActionVariablePickerList: document.querySelector('#buttonActionVariablePickerList'),
   closeButtonActionVariablePicker: document.querySelector('#closeButtonActionVariablePicker'),
+  buttonActionLevelPicker: document.querySelector('#buttonActionLevelPicker'),
+  buttonActionLevelSearch: document.querySelector('#buttonActionLevelSearch'),
+  buttonActionLevelPickerList: document.querySelector('#buttonActionLevelPickerList'),
+  closeButtonActionLevelPicker: document.querySelector('#closeButtonActionLevelPicker'),
   buttonActionValidationMessage: document.querySelector('#buttonActionValidationMessage'),
   nodeRenderProperties: document.querySelector('#nodeRenderProperties'),
   nodeInteractionProperties: document.querySelector('#nodeInteractionProperties'),
@@ -307,6 +312,15 @@ const elements = {
   buttonDeleteDialog: document.querySelector('#buttonDeleteDialog'),
   buttonDeleteTitle: document.querySelector('#buttonDeleteTitle'),
   buttonDeleteMessage: document.querySelector('#buttonDeleteMessage'),
+  dependencyDeleteDialog: document.querySelector('#dependencyDeleteDialog'),
+  dependencyDeleteTitle: document.querySelector('#dependencyDeleteTitle'),
+  dependencyDeleteMessage: document.querySelector('#dependencyDeleteMessage'),
+  dependencyDeleteReferences: document.querySelector('#dependencyDeleteReferences'),
+  cancelDependencyDelete: document.querySelector('#cancelDependencyDelete'),
+  confirmDependencyDelete: document.querySelector('#confirmDependencyDelete'),
+  dependencyCleanupDialog: document.querySelector('#dependencyCleanupDialog'),
+  dependencyCleanupStatus: document.querySelector('#dependencyCleanupStatus'),
+  dependencyCleanupProgress: document.querySelector('#dependencyCleanupProgress'),
   ddImageName: document.querySelector('#ddImageName'),
   ddImagePreview: document.querySelector('#ddImagePreview'),
   ddImageInfo: document.querySelector('#ddImageInfo'),
@@ -471,10 +485,13 @@ let buttonActionPreviewPage = 1;
 // [DIY按钮动作-连续列表] 动作不分页；列表最多露出五条，其余通过自身滚动条继续编辑。
 const buttonActionPreviewPageSize = 5;
 let activeButtonActionVariableId = null;
+let activeButtonActionLevelId = null;
 let editingButtonComponentId = null;
 // 画布按钮与左侧模板分开编辑：这里记录的节点只会写回自身的控件快照。
 let editingButtonNodeId = null;
 let pendingButtonDeleteId = null;
+let pendingDependencyDeletion = null;
+let approvedDependencyDeletion = null;
 let editingFontComponentId = null;
 let pendingFontDeleteId = null;
 // 形状编辑会话只保存资源 ID；确认保存时才替换 SVG URL 并刷新所有引用位置。
@@ -607,6 +624,7 @@ const levelPanelController = createLevelPanelController({
   variableLibrary,
   captureHistory: captureProjectHistorySnapshot,
   onMutation: (before, event) => recordProjectHistoryFromSnapshot(before, event),
+  beforeDeleteLevel: (level) => prepareLevelDependencyDeletion(level),
   // [DIY预留-关卡浏览器校验接入] 仅在浏览器导入关卡文件时调用；不触碰 DIY 读取器工程或导出格式。
   validateBetaDiyFile: window.PvzBetaDIYMaker.validateBetaDiyFile,
 });
@@ -621,6 +639,7 @@ const variablePanelController = createVariablePanelController({
   // [DIY修复-变量历史显式事务] 变量保存与删除不能只依赖 DOM 全局监听器，成功写入后由面板明确提交历史。
   captureHistory: captureProjectHistorySnapshot,
   onMutation: (before, event) => recordProjectHistoryFromSnapshot(before, event),
+  beforeDeleteVariable: (scope, entry) => prepareVariableDependencyDeletion(scope, entry),
 });
 
 const conditionEditorController = createConditionEditorController({
@@ -647,6 +666,9 @@ function captureProjectHistorySnapshot() {
     buttonComponents: buttonComponentLibrary.getSnapshot(),
     fontComponents: fontComponentLibrary.getSnapshot(),
     shapeAssets: shapeAssetLibrary.getSnapshot(),
+    // 自定义贴图的字节不重复塞进每条 Ctrl+Z 快照；只记录可见资源 ID，文件与 URL
+    // 由 customAssetLibrary 的会话缓存托管，直到对应历史分支明确被覆盖才回收。
+    customAssets: customAssetLibrary.getHistorySnapshot(),
     levels: levelPanelController.getSnapshot(),
   };
 }
@@ -668,6 +690,15 @@ function normalizeProjectHistoryComparison(snapshot) {
       stripExpanded(scene.layerTree.children);
     }
   });
+  // 这两个值只用于下一次分配稳定 ID，不是用户可见的工程内容。尤其是在“关卡胜利后
+  // 设置变量”的草稿里新增又撤销一行时，nextVictoryActionId 仍会递增；不能因此生成一条
+  // 笼统的“修改工程”历史。
+  if (normalized.levels) {
+    delete normalized.levels.nextId;
+    delete normalized.levels.nextVictoryActionId;
+  }
+  // 自定义贴图已由 assetIds 表示可见集合；序号推进本身同样不应成为历史操作。
+  if (normalized.customAssets) delete normalized.customAssets.nextId;
   return normalized;
 }
 
@@ -717,11 +748,11 @@ function updateProjectHistoryResourceRootSummary(folder) {
   }
 }
 
-// [DIY新增-历史恢复搜索结果局部渲染] 只替换形状/按钮结果；原生与自定义贴图 DOM 始终留在原位。
+// [DIY新增-历史恢复搜索结果局部渲染] 原生贴图不属于历史；自定义、形状与按钮按快照局部更新。
 function renderProjectHistoryAssetSearchResults() {
   let count = 0;
 
-  // [DIY新增-搜索结果原生/自定义 DOM 保留] 历史快照不管理这两类资源，保留现有 item 与缩略图节点，不 detach、不重载。
+  // 原生贴图始终保留既有 DOM；自定义贴图则随着可撤回快照按 ID 增删。
   elements.assetList.querySelectorAll('[data-resource-id]').forEach((item) => {
     const id = item.dataset.resourceId;
     const nativeResource = boundResources?.manifest.get(id);
@@ -733,14 +764,26 @@ function renderProjectHistoryAssetSearchResults() {
     }
     if (customAsset) {
       if (matchesAssetSearch(customAsset.name, customAsset.id, '自定义贴图')) count += 1;
+      else item.remove();
       return;
     }
     // [DIY新增-旧形状搜索项清理] 形状资源由工程历史管理，只移除旧形状项并按恢复后的定义重新生成。
     item.remove();
   });
 
-  // [DIY新增-按钮搜索项清理] 按钮资源属于工程快照；只移除旧按钮项，不碰原生/自定义贴图节点。
-  elements.assetList.querySelectorAll('.button-resource-item, .button-resource-empty').forEach((item) => item.remove());
+  // 按钮/形状属于工程快照；自定义贴图单独按稳定 ID 维护。
+  elements.assetList.querySelectorAll('.button-resource-item, .button-resource-empty').forEach((item) => {
+    if (item.classList?.contains('custom-resource-item')) return;
+    item.remove();
+  });
+
+  (customAssetLibrary.assets ?? [])
+    .filter((asset) => matchesAssetSearch(asset.name, asset.id, '自定义贴图'))
+    .forEach((asset) => {
+      if (elements.assetList.querySelector(`[data-resource-id="${CSS.escape(asset.id)}"]`)) return;
+      appendCustomResourceItem(elements.assetList, asset);
+      count += 1;
+    });
 
   shapeAssetLibrary.list()
     .filter((asset) => matchesAssetSearch(asset.name, asset.id, '形状贴图', shapeKindLabel(asset.kind)))
@@ -771,6 +814,7 @@ const projectHistoryResourceRefresh = createProjectHistoryResourceRefresh({
   refreshVariablePanel: () => variablePanelController.refresh(),
   renderers: {
     shapes: renderShapeImageFolder,
+    custom: renderCustomImageFolder,
     buttons: renderButtonFolder,
     fonts: renderTextFolder,
     'images-summary': () => updateProjectHistoryResourceRootSummary('images'),
@@ -787,6 +831,9 @@ function rehydrateSceneLocalAssetPreviews() {
   // 否则 JSON 正确恢复了形状定义，但画布仍使用保存前已失效的 blob URL，只显示占位框。
   customAssetLibrary.assets.forEach((asset) => {
     if (asset?.objectUrl) sceneManager.refreshImageResourcePreview(asset.id, asset.objectUrl);
+    if (!asset?.objectUrl) return;
+    sceneManager.refreshButtonImageResourceReference(asset.id, asset);
+    buttonComponentLibrary.refreshResourceReference(asset.id, asset);
   });
   shapeAssetLibrary.list().forEach((asset) => {
     if (!asset?.objectUrl) return;
@@ -800,8 +847,15 @@ function rehydrateSceneLocalAssetPreviews() {
 // [DIY修复-工程历史恢复协调] 通过独立状态恢复模块重建 Scene 引用，并仅刷新快照实际影响的资源目录。
 function restoreProjectHistorySnapshot(snapshot) {
   historyRestoreInProgress = true;
+  const previousCustomAssets = customAssetLibrary.getHistorySnapshot();
+  let customAssetsRestored = false;
   try {
     const previousSnapshot = captureProjectHistorySnapshot();
+    // 旧会话快照可能尚未带 customAssets；只对新快照恢复可见资源集合。
+    if (snapshot.customAssets) {
+      if (customAssetLibrary.restoreHistorySnapshot(snapshot.customAssets) === false) return false;
+      customAssetsRestored = true;
+    }
     const restored = restoreProjectHistoryState(snapshot, previousSnapshot, {
       sceneManager,
       variableLibrary,
@@ -809,9 +863,15 @@ function restoreProjectHistorySnapshot(snapshot) {
       fontComponentLibrary,
       shapeAssetLibrary,
     });
-    if (!restored?.ok) return false;
+    if (!restored?.ok) {
+      if (customAssetsRestored) customAssetLibrary.restoreHistorySnapshot(previousCustomAssets);
+      return false;
+    }
     // [DIY预留-关卡历史恢复] 关卡不是导出数据；仅还原本次打开页面内的关卡卡片和递增编号。
-    if (levelPanelController.restoreSnapshot(snapshot.levels) === false) return false;
+    if (levelPanelController.restoreSnapshot(snapshot.levels) === false) {
+      if (customAssetsRestored) customAssetLibrary.restoreHistorySnapshot(previousCustomAssets);
+      return false;
+    }
 
     // [DIY修复-历史恢复引用重新获取] 不再沿用恢复前的 Scene/图层对象，统一接收状态模块返回的新引用。
     sceneState = restored.sceneState;
@@ -856,6 +916,12 @@ const projectHistory = createProjectHistory({
   equals: (left, right) => JSON.stringify(normalizeProjectHistoryComparison(left)) === JSON.stringify(normalizeProjectHistoryComparison(right)),
   maxEntries: 100,
 });
+
+// [DIY历史缓存-回收时机] 只依据当前历史的初始快照、已执行记录和可重做记录回收。
+// undo/redo 本身不会调用此函数，确保历史导航始终可恢复原贴图。
+function pruneCustomAssetHistoryCache() {
+  customAssetLibrary.pruneHistoryCache(projectHistory.getSnapshots());
+}
 // [DIY工程文件-新建基线] 新建工程只恢复制作器的空白初始快照；不会重载页面、不会丢失已绑定的本地资源许可。
 const newProjectSnapshot = structuredClone(captureProjectHistorySnapshot());
 
@@ -965,6 +1031,7 @@ function createNewProject() {
     currentProjectName = '未命名 DIY 包';
     currentProjectCreatedAt = new Date().toISOString();
     projectHistory.reset();
+    pruneCustomAssetHistoryCache();
     projectDirty = false;
     updateProjectFileUi();
     renderProjectHistoryList();
@@ -1077,6 +1144,7 @@ async function applyProjectFile(file) {
     // 原生预览补回会写入临时 Object URL。必须等它完成后才建立工程历史基线，
     // 否则下一次普通点击会把纯预览刷新误判为用户修改并显示“未保存”。
     projectHistory.reset({ markSaved: true });
+    pruneCustomAssetHistoryCache();
     projectDirty = false;
     updateProjectFileUi();
     renderProjectHistoryList();
@@ -1411,6 +1479,34 @@ function describeProjectHistoryAction(before, after, event) {
     if (removed) return `删除贴图 ${removed.name}`;
     return `修改贴图参数 ${newItems.find((item) => JSON.stringify(oldItems.find((old) => old.id === item.id)) !== JSON.stringify(item))?.name || ''}`.trim();
   }
+  if (JSON.stringify(before.customAssets?.assetIds) !== JSON.stringify(after.customAssets?.assetIds)) {
+    const oldIds = new Set(before.customAssets?.assetIds || []);
+    const newIds = new Set(after.customAssets?.assetIds || []);
+    const addedId = (after.customAssets?.assetIds || []).find((assetId) => !oldIds.has(assetId));
+    const removedId = (before.customAssets?.assetIds || []).find((assetId) => !newIds.has(assetId));
+    const getCustomAssetName = (assetId) => customAssetLibrary.get(String(assetId))?.name || String(assetId);
+    if (addedId) return `新增贴图 ${getCustomAssetName(addedId)}`;
+    if (removedId) return `删除贴图 ${getCustomAssetName(removedId)}`;
+    return '修改自定义贴图';
+  }
+  if (JSON.stringify(before.levels?.levels) !== JSON.stringify(after.levels?.levels)) {
+    const oldLevels = before.levels?.levels || [];
+    const newLevels = after.levels?.levels || [];
+    const oldById = new Map(oldLevels.map((level) => [level.id, level]));
+    const newById = new Map(newLevels.map((level) => [level.id, level]));
+    const added = newLevels.find((level) => !oldById.has(level.id));
+    const removed = oldLevels.find((level) => !newById.has(level.id));
+    if (added) return `新增关卡 ${added.name}`;
+    if (removed) return `删除关卡 ${removed.name}`;
+    const changed = newLevels.find((level) => JSON.stringify(oldById.get(level.id)) !== JSON.stringify(level));
+    if (changed) {
+      const previous = oldById.get(changed.id);
+      if (JSON.stringify(previous?.victoryActions || []) !== JSON.stringify(changed.victoryActions || [])) {
+        return `修改关卡胜利变量 ${changed.name}`;
+      }
+      return `修改关卡 ${changed.name}`;
+    }
+  }
   const target = event?.target;
   if (target?.id === 'addLayerFolder') return '新增文件夹';
   return '修改工程';
@@ -1425,6 +1521,8 @@ function recordProjectHistoryFromSnapshot(before, event = null) {
   const after = captureProjectHistorySnapshot();
   const recorded = projectHistory.record(describeProjectHistoryAction(before, after, event), after);
   if (recorded) {
+    // record() 可能截断当前游标之后的重做分支；此时才允许资源缓存释放不可达贴图。
+    pruneCustomAssetHistoryCache();
     markProjectDirty();
     renderProjectHistoryList();
   }
@@ -1568,6 +1666,14 @@ function attachProjectHistoryEvents() {
     }
   }, true);
 
+  // [DIY新增-方向键贴图微移] 需在通用历史监听器之前消费方向键；否则它会把本次
+  // 精确移动额外记成“修改工程”。仅处理已选中的贴图，输入控件与其他节点保留原行为。
+  document.addEventListener('keydown', (event) => {
+    if (!nudgeSelectedImageWithArrowKey(event)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }, true);
+
   // [DIY新增-工程历史事件控制器接入] 事件基线与连续操作合并由独立模块处理，app.js 只提供快照和动作描述。
   historyEventController = createProjectHistoryEventController({
     document,
@@ -1575,6 +1681,7 @@ function attachProjectHistoryEvents() {
     capture: captureProjectHistorySnapshot,
     describe: describeProjectHistoryAction,
     onChange: () => {
+      pruneCustomAssetHistoryCache();
       markProjectDirty();
       renderProjectHistoryList();
     },
@@ -2123,14 +2230,15 @@ function confirmPendingAssetDelete() {
     pendingCustomAssetDeleteId = null;
     elements.shapeDeleteDialog.close();
     if (!asset) return;
+    const historyBefore = captureProjectHistorySnapshot();
     const removed = customAssetLibrary.remove(asset.id);
     if (!removed) return;
     if (elements.buttonResourcePickerDialog.open && activeButtonPickerTab === 'custom') renderButtonResourcePicker();
     if (activeResourceFolder === 'custom') renderCustomImageFolder();
     else if (activeResourceFolder === 'images') renderImageFolder();
     else if (activeResourceFolder === 'root') renderResourceRoot();
-    // 自定义图片字节不进入 Ctrl+Z 历史；此处仅更新工程脏状态，避免制造无法正确撤回的假历史。
-    markProjectDirty();
+    // remove() 仅隐藏资源并保留会话缓存；历史恢复可原样复用同一个 File/Object URL。
+    recordProjectHistoryFromSnapshot(historyBefore, { historyLabel: `删除贴图 ${removed.name}` });
     return;
   }
   confirmDeleteShapeAsset();
@@ -3478,11 +3586,17 @@ function hasExternalFiles(dataTransfer) {
 function importCustomImageFiles(files) {
   const imageFiles = [...files].filter(isImageFile);
   if (!imageFiles.length) return false;
-  customAssetLibrary.importFiles(imageFiles);
+  const historyBefore = captureProjectHistorySnapshot();
+  const imported = customAssetLibrary.importFiles(imageFiles);
+  if (!imported.length) return false;
   if (elements.buttonResourcePickerDialog.open && activeButtonPickerTab === 'custom') renderButtonResourcePicker();
   if (activeResourceFolder === 'custom') renderCustomImageFolder();
   else if (activeResourceFolder === 'images') renderImageFolder();
   else if (activeResourceFolder === 'root') renderResourceRoot();
+  const historyLabel = imported.length === 1
+    ? `新增贴图 ${imported[0].name}`
+    : `批量新增贴图 ${imported.length} 个`;
+  recordProjectHistoryFromSnapshot(historyBefore, { historyLabel });
   return true;
 }
 
@@ -4101,6 +4215,18 @@ function switchActiveScene(sceneId) {
 
 // [DIY新增-场景删除后的画布同步] 删除当前场景时接管状态模块选定的相邻场景；删除非当前场景绝不重绘画布或属性。
 function deleteSceneFromManager(sceneId) {
+  const targetScene = sceneManager.getScenes().find((scene) => scene.id === sceneId);
+  if (!targetScene) return false;
+  const references = collectSceneDependencyReferences(sceneId);
+  const approved = prepareDependencyDeletion({
+    kind: 'scene',
+    targetId: sceneId,
+    title: `场景“${targetScene.name}”`,
+    references,
+    cleanup: () => removeSceneDependencies(sceneId),
+    execute: () => deleteSceneFromManager(sceneId),
+  });
+  if (!approved) return false;
   const historyBefore = captureProjectHistorySnapshot();
   const result = sceneManager.deleteScene(sceneId);
   if (!result.ok) return false;
@@ -5223,6 +5349,7 @@ function createButtonAction(type) {
     return { id, type, sceneId: sceneManager.getActiveScene()?.id ?? sceneManager.getScenes()[0]?.id ?? null };
   }
   if (type === '设置变量') return { id, type, variable: null, value: '' };
+  if (type === '进入关卡') return { id, type, levelId: null };
   return { id, type };
 }
 
@@ -5271,7 +5398,9 @@ function restoreButtonActionSessionHistory(nextCursor) {
   conditionEditorController.renderVariableReferences();
   conditionEditorController.renderAutocomplete();
   activeButtonActionVariableId = null;
+  activeButtonActionLevelId = null;
   elements.buttonActionVariablePicker.hidden = true;
+  elements.buttonActionLevelPicker.hidden = true;
   renderButtonActionPreview();
   return true;
 }
@@ -5330,6 +5459,30 @@ function renderButtonActionVariableFields(action) {
   return fields;
 }
 
+function getButtonActionLevel(action) {
+  return levelPanelController.getLevels().find((level) => level.id === action?.levelId) ?? null;
+}
+
+function renderButtonActionLevelFields(action) {
+  const fields = document.createElement('div');
+  fields.className = 'button-action-level-fields';
+  const picker = document.createElement('button');
+  const level = getButtonActionLevel(action);
+  picker.type = 'button';
+  picker.className = 'button-action-variable-select';
+  picker.dataset.openButtonActionLevelPicker = action.id;
+  picker.textContent = level ? level.name : '选择关卡';
+  picker.title = level?.fileName ? `${level.name}（${level.fileName}）` : '选择关卡';
+  fields.append(picker);
+  if (!level) {
+    const warning = document.createElement('small');
+    warning.className = 'button-action-level-warning';
+    warning.textContent = '未选择关卡';
+    fields.append(warning);
+  }
+  return fields;
+}
+
 function renderButtonActionPreview() {
   const list = elements.buttonActionPreviewList;
   if (!list) return;
@@ -5343,6 +5496,8 @@ function renderButtonActionPreview() {
       row.classList.add('is-invalid');
       row.dataset.buttonActionInvalid = 'true';
     }
+    // “进入关卡”可作为空操作保留；未选择关卡仅作黄色警示，不能阻断动作窗口关闭。
+    if (action.type === '进入关卡' && !getButtonActionLevel(action)) row.classList.add('is-warning');
     const remove = document.createElement('button');
     remove.type = 'button';
     remove.className = 'button-action-delete';
@@ -5358,6 +5513,7 @@ function renderButtonActionPreview() {
     parameter.className = 'button-action-parameter';
     if (action.type === '设置场景' || action.type === '设置默认场景') parameter.append(renderButtonActionScenePicker(action));
     else if (action.type === '设置变量') parameter.append(renderButtonActionVariableFields(action));
+    else if (action.type === '进入关卡') parameter.append(renderButtonActionLevelFields(action));
     else {
       const pending = document.createElement('small');
       pending.textContent = '参数待后续定义';
@@ -5378,6 +5534,7 @@ function closeButtonActionTypeMenu() {
 
 function getButtonActionValidationError() {
   const scenes = new Set(sceneManager.getScenes().map((scene) => scene.id));
+  const levels = new Set(levelPanelController.getLevels().map((level) => level.id));
   for (const action of getButtonActionDraft()) {
     if ((action.type === '设置场景' || action.type === '设置默认场景') && !scenes.has(action.sceneId)) {
       return { actionId: action.id, message: '请选择有效的目标场景。' };
@@ -5413,7 +5570,7 @@ function requestCloseButtonActionEditor() {
   elements.buttonActionValidationMessage.hidden = false;
   elements.buttonActionValidationMessage.closest('.button-action-body')?.classList.add('has-validation-message');
   renderButtonActionPreview();
-  queueMicrotask(() => elements.buttonActionPreviewList.querySelector('[data-button-action-invalid] [data-button-action-scene], [data-button-action-invalid] [data-open-button-action-variable-picker], [data-button-action-invalid] [data-button-action-value], [data-button-action-invalid] [data-button-action-bool]')?.focus());
+  queueMicrotask(() => elements.buttonActionPreviewList.querySelector('[data-button-action-invalid] [data-button-action-scene], [data-button-action-invalid] [data-open-button-action-level-picker], [data-button-action-invalid] [data-open-button-action-variable-picker], [data-button-action-invalid] [data-button-action-value], [data-button-action-invalid] [data-button-action-bool]')?.focus());
   return false;
 }
 
@@ -5431,7 +5588,9 @@ function openSelectedButtonActionEditor() {
   };
   buttonActionPreviewPage = 1;
   activeButtonActionVariableId = null;
+  activeButtonActionLevelId = null;
   elements.buttonActionVariablePicker.hidden = true;
+  elements.buttonActionLevelPicker.hidden = true;
   closeButtonActionTypeMenu();
   renderButtonActionPreview();
   if (!elements.buttonActionEditorDialog.open) elements.buttonActionEditorDialog.showModal();
@@ -5448,6 +5607,7 @@ function finishButtonActionEditorSession() {
   if (variablesChanged) {
     const label = describeProjectHistoryAction(session.historyBefore, variableOnlySnapshot);
     if (projectHistory.record(label, variableOnlySnapshot)) {
+      pruneCustomAssetHistoryCache();
       markProjectDirty();
       renderProjectHistoryList();
     }
@@ -5455,15 +5615,27 @@ function finishButtonActionEditorSession() {
   if (node?.type === '按钮') node.buttonActions = cloneButtonActionValue(session.draft);
   buttonActionSession = null;
   activeButtonActionVariableId = null;
+  activeButtonActionLevelId = null;
   elements.buttonActionVariablePicker.hidden = true;
+  elements.buttonActionLevelPicker.hidden = true;
   if (node) syncButtonActionSummary(node);
   recordProjectHistoryFromSnapshot(session.historyBefore, { historyLabel: `修改按钮动作 ${node?.name || '未命名'}` });
 }
 
 function renderButtonActionVariablePicker() {
   const container = elements.buttonActionVariablePickerList;
+  const query = String(elements.buttonActionVariableSearch.value ?? '').trim().toLocaleLowerCase();
   container.replaceChildren();
+  let groupCount = 0;
   variableLibrary.scopes.forEach((scope) => {
+    const scopeMatches = scope.toLocaleLowerCase().includes(query);
+    const entries = variableLibrary.list(scope).filter((entry) => {
+      const haystack = `${entry.name} ${entry.type} ${scope}`.toLocaleLowerCase();
+      return !query || haystack.includes(query);
+    });
+    // 搜索时隐藏不匹配的分区；清空搜索仍显示完整的 Save / Data / Config 树与新建入口。
+    if (query && !scopeMatches && !entries.length) return;
+    groupCount += 1;
     const group = document.createElement('section');
     group.className = 'button-action-variable-group';
     const heading = document.createElement('div');
@@ -5475,10 +5647,9 @@ function renderButtonActionVariablePicker() {
     create.textContent = '＋ 新建变量';
     heading.append(title, create);
     group.append(heading);
-    const entries = variableLibrary.list(scope);
     if (!entries.length) {
       const empty = document.createElement('small');
-      empty.textContent = '暂无变量';
+      empty.textContent = query ? '没有匹配的变量' : '暂无变量';
       group.append(empty);
     } else {
       entries.forEach((entry) => {
@@ -5496,13 +5667,21 @@ function renderButtonActionVariablePicker() {
     }
     container.append(group);
   });
+  if (!groupCount) {
+    const empty = document.createElement('small');
+    empty.className = 'button-action-variable-empty';
+    empty.textContent = '没有匹配的变量';
+    container.append(empty);
+  }
 }
 
 function openButtonActionVariablePicker(actionId) {
   if (!getButtonActionSessionAction(actionId)) return;
   activeButtonActionVariableId = actionId;
+  elements.buttonActionVariableSearch.value = '';
   renderButtonActionVariablePicker();
   elements.buttonActionVariablePicker.hidden = false;
+  queueMicrotask(() => elements.buttonActionVariableSearch.focus());
 }
 
 function selectButtonActionVariable(scope, variableId) {
@@ -5516,6 +5695,54 @@ function selectButtonActionVariable(scope, variableId) {
   activeButtonActionVariableId = null;
 }
 
+function renderButtonActionLevelPicker() {
+  const container = elements.buttonActionLevelPickerList;
+  const query = String(elements.buttonActionLevelSearch.value ?? '').trim().toLocaleLowerCase();
+  const levels = levelPanelController.getLevels().filter((level) => {
+    const haystack = `${level.name} ${level.fileName ?? ''}`.toLocaleLowerCase();
+    return !query || haystack.includes(query);
+  });
+  container.replaceChildren();
+  if (!levels.length) {
+    const empty = document.createElement('small');
+    empty.className = 'button-action-level-empty';
+    empty.textContent = query ? '没有匹配的关卡' : '当前还没有可选择的关卡';
+    container.append(empty);
+    return;
+  }
+  levels.forEach((level) => {
+    const option = document.createElement('button');
+    option.type = 'button';
+    option.className = 'button-action-level-option';
+    option.dataset.buttonActionLevelSelect = level.id;
+    const name = document.createElement('b');
+    name.textContent = level.name;
+    const fileName = document.createElement('small');
+    fileName.textContent = level.fileName || 'βdiy 关卡';
+    option.append(name, fileName);
+    container.append(option);
+  });
+}
+
+function openButtonActionLevelPicker(actionId) {
+  if (!getButtonActionSessionAction(actionId)) return;
+  activeButtonActionLevelId = actionId;
+  elements.buttonActionLevelSearch.value = '';
+  renderButtonActionLevelPicker();
+  elements.buttonActionLevelPicker.hidden = false;
+  queueMicrotask(() => elements.buttonActionLevelSearch.focus());
+}
+
+function selectButtonActionLevel(levelId) {
+  const action = getButtonActionSessionAction(activeButtonActionLevelId);
+  const level = levelPanelController.getLevels().find((entry) => entry.id === levelId);
+  if (!action || !level) return;
+  action.levelId = level.id;
+  commitButtonActionDraft();
+  elements.buttonActionLevelPicker.hidden = true;
+  activeButtonActionLevelId = null;
+}
+
 function createButtonActionVariable(scope) {
   const actionId = activeButtonActionVariableId;
   if (!actionId || !variableLibrary.scopes.includes(scope)) return;
@@ -5527,6 +5754,221 @@ function createButtonActionVariable(scope) {
       activeButtonActionVariableId = actionId;
       selectButtonActionVariable(scope, entry.id);
     },
+  });
+}
+
+function dependencyReferenceKey(kind, targetId) {
+  return `${kind}:${targetId}`;
+}
+
+function conditionUsesVariable(expression, scope, name) {
+  const reference = `${scope}.${name}`.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const boundary = '[\\s()!+*/<>=&|,\\-]';
+  return new RegExp(`(?:^|${boundary})${reference}(?=$|${boundary})`, 'i').test(String(expression ?? ''));
+}
+
+function forEachSceneNode(callback, { excludeSceneId = null } = {}) {
+  sceneManager.forEachNode(callback, { excludeSceneId });
+}
+
+function forEachSceneButtonNode(callback, options = {}) {
+  forEachSceneNode((scene, node) => {
+    if (node.type === '按钮') callback(scene, node);
+  }, options);
+}
+
+function getSceneNodeDependencyLabel(scene, node) {
+  return `场景“${scene.name}”的${node.type}节点“${node.name}”`;
+}
+
+function collectVariableConditionReferences(scope, entry) {
+  const references = [];
+  forEachSceneNode((scene, node) => {
+    const label = getSceneNodeDependencyLabel(scene, node);
+    if (conditionUsesVariable(node.visibleCondition, scope, entry.name)) {
+      references.push(`${label}：可视条件`);
+    }
+    if (node.type === '按钮' && conditionUsesVariable(node.disabledCondition, scope, entry.name)) {
+      references.push(`${label}：禁用条件`);
+    }
+  });
+  return references;
+}
+
+function collectVariableDependencyReferences(scope, entry) {
+  const references = [];
+  forEachSceneButtonNode((scene, node) => {
+    (node.buttonActions ?? []).forEach((action) => {
+      if (action?.type === '设置变量' && action.variable?.scope === scope && action.variable?.id === entry.id) {
+        references.push(`场景“${scene.name}”的按钮“${node.name}”：设置变量动作`);
+      }
+    });
+  });
+  references.push(...collectVariableConditionReferences(scope, entry));
+  levelPanelController.getLevels().forEach((level) => {
+    (level.victoryActions ?? []).forEach((action) => {
+      if (action?.variable?.scope === scope && action.variable?.id === entry.id) {
+        references.push(`关卡“${level.name}”：胜利后设置的变量`);
+      }
+    });
+  });
+  return references;
+}
+
+function collectSceneDependencyReferences(sceneId) {
+  const references = [];
+  forEachSceneButtonNode((scene, node) => {
+    (node.buttonActions ?? []).forEach((action) => {
+      if ((action?.type === '设置场景' || action?.type === '设置默认场景') && action.sceneId === sceneId) {
+        references.push(`场景“${scene.name}”的按钮“${node.name}”：${action.type}动作`);
+      }
+    });
+  }, { excludeSceneId: sceneId });
+  return references;
+}
+
+function collectLevelDependencyReferences(levelId) {
+  const references = [];
+  forEachSceneButtonNode((scene, node) => {
+    (node.buttonActions ?? []).forEach((action) => {
+      if (action?.type === '进入关卡' && action.levelId === levelId) {
+        references.push(`场景“${scene.name}”的按钮“${node.name}”：进入关卡动作`);
+      }
+    });
+  });
+  return references;
+}
+
+function removeButtonActionsMatching(predicate, { excludeSceneId = null } = {}) {
+  let removedCount = 0;
+  forEachSceneButtonNode((scene, node) => {
+    const before = Array.isArray(node.buttonActions) ? node.buttonActions : [];
+    const next = before.filter((action) => {
+      const matched = predicate(action, scene, node);
+      if (matched) removedCount += 1;
+      return !matched;
+    });
+    if (next.length !== before.length) node.buttonActions = next;
+  }, { excludeSceneId });
+  return removedCount;
+}
+
+function removeVariableDependencies(scope, entry) {
+  let removedCount = removeButtonActionsMatching((action) => (
+    action?.type === '设置变量' && action.variable?.scope === scope && action.variable?.id === entry.id
+  ));
+  forEachSceneNode((scene, node) => {
+    if (conditionUsesVariable(node.visibleCondition, scope, entry.name)) {
+      node.visibleCondition = 'true';
+      removedCount += 1;
+    }
+    if (node.type === '按钮' && conditionUsesVariable(node.disabledCondition, scope, entry.name)) {
+      node.disabledCondition = 'false';
+      removedCount += 1;
+    }
+  });
+  removedCount += levelPanelController.removeVictoryVariableReferences(scope, entry.id);
+  if (removedCount) {
+    renderSceneNodes();
+    selectNode(activeNodeId);
+  }
+  return removedCount;
+}
+
+function removeSceneDependencies(sceneId) {
+  const removedCount = removeButtonActionsMatching((action) => (
+    (action?.type === '设置场景' || action?.type === '设置默认场景') && action.sceneId === sceneId
+  ), { excludeSceneId: sceneId });
+  if (removedCount) {
+    renderSceneNodes();
+    selectNode(activeNodeId);
+  }
+  return removedCount;
+}
+
+function removeLevelDependencies(levelId) {
+  const removedCount = removeButtonActionsMatching((action) => action?.type === '进入关卡' && action.levelId === levelId);
+  if (removedCount) {
+    renderSceneNodes();
+    selectNode(activeNodeId);
+  }
+  return removedCount;
+}
+
+function closeDependencyDeleteDialog() {
+  pendingDependencyDeletion = null;
+  if (elements.dependencyDeleteDialog.open) elements.dependencyDeleteDialog.close();
+}
+
+function prepareDependencyDeletion({ kind, targetId, title, references, cleanup, execute }) {
+  const key = dependencyReferenceKey(kind, targetId);
+  if (approvedDependencyDeletion?.key === key) {
+    approvedDependencyDeletion = null;
+    cleanup();
+    return true;
+  }
+  if (!references.length) return true;
+  pendingDependencyDeletion = {
+    key,
+    execute,
+  };
+  elements.dependencyDeleteTitle.textContent = `删除${title}？`;
+  const conditionHint = kind === 'variable' ? '；命中的条件体将恢复默认值' : '';
+  elements.dependencyDeleteMessage.textContent = `该${title}正被以下 ${references.length} 处内容引用。确认后会删除对应动作${conditionHint}。`;
+  // 引用过多时由独立滚动列表承载；不能只展示前几项，否则用户无法确认所有将被移除的位置。
+  elements.dependencyDeleteReferences.replaceChildren(...references.map((reference) => {
+    const item = document.createElement('li');
+    item.textContent = reference;
+    return item;
+  }));
+  if (!elements.dependencyDeleteDialog.open) elements.dependencyDeleteDialog.showModal();
+  return false;
+}
+
+function beginDependencyCleanup() {
+  const pending = pendingDependencyDeletion;
+  if (!pending) return;
+  closeDependencyDeleteDialog();
+  elements.dependencyCleanupProgress.value = 12;
+  elements.dependencyCleanupStatus.textContent = '正在扫描并准备移除引用…';
+  if (!elements.dependencyCleanupDialog.open) elements.dependencyCleanupDialog.showModal();
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    elements.dependencyCleanupProgress.value = 58;
+    elements.dependencyCleanupStatus.textContent = '正在移除依赖动作和条件体…';
+    let completed = false;
+    try {
+      approvedDependencyDeletion = { key: pending.key };
+      completed = Boolean(pending.execute());
+      elements.dependencyCleanupProgress.value = 100;
+      elements.dependencyCleanupStatus.textContent = completed ? '已完成删除和依赖清理。' : '删除未完成，原内容保持不变。';
+    } finally {
+      if (approvedDependencyDeletion?.key === pending.key) approvedDependencyDeletion = null;
+      window.setTimeout(() => {
+        if (elements.dependencyCleanupDialog.open) elements.dependencyCleanupDialog.close();
+      }, completed ? 280 : 800);
+    }
+  }));
+}
+
+function prepareVariableDependencyDeletion(scope, entry) {
+  return prepareDependencyDeletion({
+    kind: 'variable',
+    targetId: `${scope}.${entry.id}`,
+    title: `变量“${scope}.${entry.name}”`,
+    references: collectVariableDependencyReferences(scope, entry),
+    cleanup: () => removeVariableDependencies(scope, entry),
+    execute: () => variablePanelController.deleteVariableEntry(scope, entry.id),
+  });
+}
+
+function prepareLevelDependencyDeletion(level) {
+  return prepareDependencyDeletion({
+    kind: 'level',
+    targetId: level.id,
+    title: `关卡“${level.name}”`,
+    references: collectLevelDependencyReferences(level.id),
+    cleanup: () => removeLevelDependencies(level.id),
+    execute: () => levelPanelController.deleteLevel(level.id),
   });
 }
 
@@ -6351,6 +6793,63 @@ function updateSelectedNodeGeometryFromInputs(changedField, { restoreInvalidValu
   selectNode(node.id);
 }
 
+function getArrowKeyOffset(event) {
+  switch (event.key) {
+    case 'ArrowLeft': return { x: -1, y: 0 };
+    case 'ArrowRight': return { x: 1, y: 0 };
+    case 'ArrowUp': return { x: 0, y: -1 };
+    case 'ArrowDown': return { x: 0, y: 1 };
+    default: return null;
+  }
+}
+
+function isKeyboardNudgeInputTarget(target) {
+  const tagName = String(target?.tagName || '').toLowerCase();
+  return ['input', 'textarea', 'select'].includes(tagName) || Boolean(target?.isContentEditable);
+}
+
+function syncButtonChildImageGeometryFields(child) {
+  if (!child || child.id !== activeButtonChildImageId) return;
+  elements.buttonChildX.value = String(child.x);
+  elements.buttonChildY.value = String(child.y);
+  elements.buttonChildScaleX.value = String(child.scaleX ?? 1);
+  elements.buttonChildScaleY.value = String(child.scaleY ?? 1);
+}
+
+function nudgeSelectedButtonChildImage(offset) {
+  const editingChildren = activeButtonDraft
+    && (!elements.buttonChildManager.hidden || !elements.buttonChildImageEditor.hidden);
+  if (!editingChildren) return false;
+  const child = buttonChildLayerManager.getSelected();
+  if (!child || child.type !== '贴图' || child.locked) return false;
+  const updated = buttonChildLayerManager.setGeometry(child.id, {
+    x: (Number(child.x) || 0) + offset.x,
+    y: (Number(child.y) || 0) + offset.y,
+  });
+  if (!updated) return false;
+  syncButtonChildImageGeometryFields(updated);
+  renderButtonLivePreview();
+  return true;
+}
+
+function nudgeSelectedImageWithArrowKey(event) {
+  const offset = getArrowKeyOffset(event);
+  if (!offset || event.ctrlKey || event.metaKey || event.altKey || isKeyboardNudgeInputTarget(event.target)) return false;
+
+  // 按钮子控件属于未保存的按钮草稿：这里只更新草稿，不得穿透到工程历史。
+  if (nudgeSelectedButtonChildImage(offset)) return true;
+
+  const node = activeNodeId ? getNode(activeNodeId) : null;
+  if (!node || node.type !== '图片' || node.locked) return false;
+  const historyBefore = captureProjectHistorySnapshot();
+  node.x = Math.round((Number(node.x) || 0) + offset.x);
+  node.y = Math.round((Number(node.y) || 0) + offset.y);
+  renderSceneNodes();
+  selectNode(node.id);
+  recordProjectHistoryFromSnapshot(historyBefore, { historyLabel: `移动贴图 ${node.name}` });
+  return true;
+}
+
 function updateSelectedNodeName() {
   if (!activeNodeId) return;
   const node = getNode(activeNodeId);
@@ -6370,6 +6869,12 @@ function updateSelectedNodeName() {
 }
 
 function attachEvents() {
+  elements.cancelDependencyDelete.addEventListener('click', closeDependencyDeleteDialog);
+  elements.dependencyDeleteDialog.addEventListener('cancel', (event) => {
+    event.preventDefault();
+    closeDependencyDeleteDialog();
+  });
+  elements.confirmDependencyDelete.addEventListener('click', beginDependencyCleanup);
   attachLayerTreeEvents();
   attachSceneManagerEvents();
   document.addEventListener('click', (event) => {
@@ -6456,6 +6961,11 @@ function attachEvents() {
       activeButtonActionVariableId = null;
       return;
     }
+    if (event.target.closest('#closeButtonActionLevelPicker')) {
+      elements.buttonActionLevelPicker.hidden = true;
+      activeButtonActionLevelId = null;
+      return;
+    }
     if (event.target.closest('#addButtonAction')) {
       const nextHidden = !elements.buttonActionTypeMenu.hidden;
       elements.buttonActionTypeMenu.hidden = nextHidden;
@@ -6463,11 +6973,25 @@ function attachEvents() {
     }
     const buttonActionType = event.target.closest('[data-button-action-type]');
     if (buttonActionType) {
-      if (!isButtonActionTypeAvailable(buttonActionType.dataset.buttonActionType)) return;
-      getButtonActionDraft().push(createButtonAction(buttonActionType.dataset.buttonActionType));
+      const actionType = buttonActionType.dataset.buttonActionType;
+      if (!isButtonActionTypeAvailable(actionType)) return;
+      const action = createButtonAction(actionType);
+      getButtonActionDraft().push(action);
       buttonActionPreviewPage = Math.ceil(getButtonActionDraft().length / buttonActionPreviewPageSize);
       commitButtonActionDraft();
       closeButtonActionTypeMenu();
+      // 新增“进入关卡”后立即读取当前会话关卡并打开可搜索选择器，不能留下无参数占位动作。
+      if (action.type === '进入关卡') openButtonActionLevelPicker(action.id);
+    }
+    const openActionLevelPicker = event.target.closest('[data-open-button-action-level-picker]');
+    if (openActionLevelPicker) {
+      openButtonActionLevelPicker(openActionLevelPicker.dataset.openButtonActionLevelPicker);
+      return;
+    }
+    const selectActionLevel = event.target.closest('[data-button-action-level-select]');
+    if (selectActionLevel) {
+      selectButtonActionLevel(selectActionLevel.dataset.buttonActionLevelSelect);
+      return;
     }
     const openActionVariablePicker = event.target.closest('[data-open-button-action-variable-picker]');
     if (openActionVariablePicker) {
@@ -6498,6 +7022,10 @@ function attachEvents() {
       const actions = getButtonActionDraft();
       const index = actions.findIndex((action) => action.id === deleteButtonAction.dataset.deleteButtonAction);
       if (index >= 0) {
+        if (activeButtonActionLevelId === actions[index].id) {
+          activeButtonActionLevelId = null;
+          elements.buttonActionLevelPicker.hidden = true;
+        }
         actions.splice(index, 1);
         buttonActionPreviewPage = Math.max(1, Math.min(buttonActionPreviewPage, Math.ceil(actions.length / buttonActionPreviewPageSize) || 1));
         commitButtonActionDraft();
@@ -6898,6 +7426,8 @@ function attachEvents() {
     const action = getButtonActionSessionAction(valueInput.dataset.buttonActionValue);
     if (action) action.value = valueInput.value;
   });
+  elements.buttonActionVariableSearch.addEventListener('input', renderButtonActionVariablePicker);
+  elements.buttonActionLevelSearch.addEventListener('input', renderButtonActionLevelPicker);
   elements.buttonActionPreviewList.addEventListener('focusout', (event) => {
     const valueInput = event.target.closest('[data-button-action-value]');
     if (!valueInput) return;

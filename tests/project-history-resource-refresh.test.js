@@ -32,13 +32,14 @@ function fixture(folder = 'native', search = '') {
     nativeDom: { id: 'native-thumb-dom' },
     customDom: { id: 'custom-thumb-dom' },
   };
-  const calls = { variables: 0, shapes: 0, buttons: 0, fonts: 0, images: 0, root: 0, search: 0 };
+  const calls = { variables: 0, shapes: 0, custom: 0, buttons: 0, fonts: 0, images: 0, root: 0, search: 0 };
   const refresh = createProjectHistoryResourceRefresh({
     getUiState: () => ({ ...ui }),
     restoreUiState: (saved) => Object.assign(ui, saved),
     refreshVariablePanel: () => { calls.variables += 1; return folder === 'variables'; },
     renderers: {
       shapes: () => { calls.shapes += 1; ui.scrollTop = 0; ui.assetSearchQuery = ''; },
+      custom: () => { calls.custom += 1; ui.scrollTop = 0; },
       buttons: () => { calls.buttons += 1; ui.scrollTop = 0; },
       fonts: () => { calls.fonts += 1; ui.scrollTop = 0; },
       'images-summary': () => { calls.images += 1; },
@@ -52,6 +53,7 @@ function fixture(folder = 'native', search = '') {
 const base = {
   variables: { scopes: { Save: [], Data: [], Config: [] } },
   shapeAssets: { assets: [{ id: 'shape:1', name: 'Shape A' }] },
+  customAssets: { assetIds: ['custom:1'], nextId: 2 },
   buttonComponents: { components: [{ id: 'button:1', name: 'Button A' }] },
   fontComponents: { components: [{ id: 'font:1', name: 'Font A' }] },
 };
@@ -68,7 +70,7 @@ test('原生贴图目录历史恢复不调用任何资源列表渲染，DOM 节�
   assert.equal(f.ui.customDom, customDom);
 });
 
-test('自定义贴图目录不受工程历史快照影响', () => {
+test('自定义贴图只在自己的历史快照变化时刷新，并保持其他目录隔离', () => {
   const f = fixture('custom');
   const nativeDom = f.ui.nativeDom;
   const customDom = f.ui.customDom;
@@ -76,6 +78,10 @@ test('自定义贴图目录不受工程历史快照影响', () => {
   assert.equal(f.calls.buttons, 0);
   assert.equal(f.ui.nativeDom, nativeDom);
   assert.equal(f.ui.customDom, customDom);
+
+  const changedCustom = changed('customAssets', { assetIds: [], nextId: 2 });
+  assert.equal(f.refresh.refresh({ before: base, after: changedCustom, activeFolder: 'custom' }), 'custom');
+  assert.equal(f.calls.custom, 1);
 });
 
 test('形状、按钮、文字目录仅在各自快照变化时刷新对应列表', () => {

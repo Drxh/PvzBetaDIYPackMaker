@@ -9,6 +9,7 @@
     setResourceBindingVisibility,
     captureHistory,
     onMutation,
+    beforeDeleteVariable,
   }) {
     let activePanel = 'controls';
     let activeVariableScope = null;
@@ -309,16 +310,18 @@
       const editVariable = event.target.closest('[data-edit-variable]');
       if (editVariable) openEditor(editVariable.dataset.editVariableScope, editVariable.dataset.editVariable);
       const deleteVariable = event.target.closest('[data-delete-variable]');
-      if (deleteVariable) {
-        const historyBefore = captureHistory?.();
-        const scope = deleteVariable.dataset.deleteVariableScope;
-        const entry = variableLibrary.get(scope, deleteVariable.dataset.deleteVariable);
-        if (variableLibrary.remove(scope, deleteVariable.dataset.deleteVariable)) {
-          renderVariableScopes();
-          onMutation?.(historyBefore, { historyLabel: `删除变量 ${scope}.${entry?.name || '未命名'}` });
-        }
-      }
+      if (deleteVariable) deleteVariableEntry(deleteVariable.dataset.deleteVariableScope, deleteVariable.dataset.deleteVariable);
       if (event.target.closest('[data-close-variable-editor]')) elements.variableEditorDialog.close();
+    }
+
+    function deleteVariableEntry(scope, variableId) {
+      const historyBefore = captureHistory?.();
+      const entry = variableLibrary.get(scope, variableId);
+      if (!entry || beforeDeleteVariable?.(scope, entry) === false) return false;
+      if (!variableLibrary.remove(scope, variableId)) return false;
+      renderVariableScopes();
+      onMutation?.(historyBefore, { historyLabel: `删除变量 ${scope}.${entry.name || '未命名'}` });
+      return true;
     }
 
     function handleSearch() {
@@ -355,6 +358,7 @@
       showControlsPanel,
       showLevelsPanel,
       openEditor,
+      deleteVariableEntry,
       handleClick,
       handleSearch,
       attachEvents,
