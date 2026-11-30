@@ -749,6 +749,13 @@
         <footer class="shape-editor-footer"><button type="button" data-close-shape-editor>取消</button><button type="button" id="createShapeAsset">新增形状贴图</button></footer>
       </section>
     </dialog>
+    <dialog class="button-delete-dialog" id="shapeDeleteDialog" aria-labelledby="shapeDeleteTitle">
+      <section class="button-delete-shell">
+        <h2 id="shapeDeleteTitle">删除形状贴图？</h2>
+        <p id="shapeDeleteMessage">删除后将无法继续编辑此形状贴图。</p>
+        <div><button type="button" data-cancel-shape-delete>取消</button><button type="button" class="button-delete-confirm" data-confirm-shape-delete>删除</button></div>
+      </section>
+    </dialog>
     <dialog class="variable-editor-dialog" id="variableEditorDialog" aria-labelledby="variableEditorTitle">
       <section class="variable-editor-shell">
         <header><div><h2 id="variableEditorTitle">新增变量</h2><p id="variableEditorScope">Save</p></div><div class="variable-editor-header-actions"><button type="button" class="variable-editor-batch-toggle" id="toggleVariableEditorBatch">批量新增</button><button type="button" class="button-component-close" data-close-variable-editor aria-label="关闭变量编辑器">×</button></div></header>

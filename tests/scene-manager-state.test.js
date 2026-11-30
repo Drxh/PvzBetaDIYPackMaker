@@ -555,3 +555,37 @@ test('删除分页最后一页的最后一项后页码自动回到上一有效�
   assert.equal(after.scenes.length, 5);
   assert.equal(after.total, 25);
 });
+
+test('形状资源更新会同步全部场景与画布按钮快照，删除会清除各场景图片节点及图层项', () => {
+  const { manager } = createManager([
+    { id: 'shape-active', name: '形状A', type: '图片', ddImage: 'shape:1', previewUrl: 'blob:old' },
+    { id: 'native-image', name: '原生图', type: '图片', ddImage: 'IMAGE_NATIVE' },
+    {
+      id: 'button-a', name: '按钮A', type: '按钮',
+      buttonComponent: {
+        images: { default: { resourceId: 'shape:1', source: 'shapes', objectUrl: 'blob:old', name: '形状A' } },
+        children: [{ id: 'child-a', type: '贴图', image: { resourceId: 'shape:1', source: 'shapes', objectUrl: 'blob:old', name: '形状A' } }],
+      },
+    },
+  ]);
+  const second = manager.createScenes({ name: '第二场景' }).activeScene;
+  second.sceneState.nodes.push({ id: 'shape-second', name: '形状B', type: '图片', ddImage: 'shape:1', previewUrl: 'blob:old' });
+  second.layerTreeState.syncNodes(second.sceneState.nodes);
+
+  assert.equal(manager.refreshImageResourcePreview('shape:1', 'blob:new'), 2);
+  assert.equal(manager.getScenes().length, 2);
+  assert.equal(second.sceneState.nodes[0].previewUrl, 'blob:new');
+  assert.equal(manager.refreshButtonImageResourceReference('shape:1', { name: '形状新名', objectUrl: 'blob:new' }), 2);
+  const first = manager.switchScene('scene_1');
+  const button = first.sceneState.nodes.find((node) => node.id === 'button-a');
+  assert.equal(button.buttonComponent.images.default.objectUrl, 'blob:new');
+  assert.equal(button.buttonComponent.children[0].image.name, '形状新名');
+  assert.equal(manager.countButtonImageResourceReferences('shape:1'), 2);
+
+  manager.setActiveNodeId('shape-active');
+  assert.equal(manager.removeImageNodesByResourceId('shape:1'), 2);
+  assert.equal(first.sceneState.nodes.some((node) => node.id === 'shape-active'), false);
+  assert.equal(first.layerTreeState.getFlattenedNodeIds().includes('shape-active'), false);
+  assert.equal(second.sceneState.nodes.some((node) => node.id === 'shape-second'), false);
+  assert.equal(manager.getActiveScene().activeNodeId, 'native-image');
+});

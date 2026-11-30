@@ -85,6 +85,12 @@
       const children = getChildren();
       const count = children.filter((child) => child.type === label).length + 1;
       const isText = type === 'text';
+      // 新文字默认覆盖按钮自身的逻辑设计矩形。否则固定的 180×64 会让
+      // 窄按钮里的居中文字跑到贴图右侧；没有可用主尺寸时才保留兼容回退。
+      const baseWidth = Number(draft.baseWidth);
+      const baseHeight = Number(draft.baseHeight);
+      const textWidth = Number.isFinite(baseWidth) && baseWidth > 0 ? Math.round(baseWidth) : 180;
+      const textHeight = Number.isFinite(baseHeight) && baseHeight > 0 ? Math.round(baseHeight) : 64;
       const child = Object.freeze({
         id: `button-child:${nextId++}`,
         type: label,
@@ -96,8 +102,10 @@
         x: 0,
         y: 0,
         // 文字子控件使用独立的显示矩形；它不是缩放后的图片尺寸。
-        width: isText ? 180 : null,
-        height: isText ? 64 : null,
+        width: isText ? textWidth : null,
+        height: isText ? textHeight : null,
+        // 新增文字优先覆盖主按钮；用户一旦自行拖动或修改矩形，就切换为自定义布局。
+        fitToButton: isText,
         // 与 Intro image 的 Scale 参数一致：1 为原始大小，不保存像素宽高。
         scaleX: 1,
         scaleY: 1,
@@ -206,6 +214,11 @@
         height: child.type === '文字'
           ? Math.max(20, normalize(geometry.height, child.height ?? 64))
           : (geometry.height !== undefined ? Math.max(1, normalize(geometry.height, child.height ?? 1)) : child.height ?? null),
+        // 只有用户实际改变文字矩形时才退出“覆盖主按钮”默认布局。
+        fitToButton: child.type === '文字'
+          && (geometry.x !== undefined || geometry.y !== undefined || geometry.width !== undefined || geometry.height !== undefined)
+          ? false
+          : child.fitToButton,
       });
     }
 

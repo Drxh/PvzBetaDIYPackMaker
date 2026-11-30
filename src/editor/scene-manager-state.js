@@ -112,6 +112,89 @@
       return scenes.find((scene) => scene.id === activeSceneId) ?? null;
     }
 
+    // [DIY新增-形状贴图资源同步] 形状资源换色或改尺寸时，所有场景中引用它的画布节点
+    // 必须换用新生成的 SVG URL；资源卡片 URL 已回收，不能让旧节点继续指向旧 URL。
+    function refreshImageResourcePreview(resourceId, objectUrl) {
+      let updatedCount = 0;
+      scenes.forEach((scene) => {
+        scene.sceneState.nodes.forEach((node) => {
+          if (node.type !== '图片' || String(node.ddImage) !== String(resourceId)) return;
+          node.previewUrl = objectUrl;
+          node.framePreviewUrl = null;
+          node.ddImageStatus = null;
+          updatedCount += 1;
+        });
+      });
+      return updatedCount;
+    }
+
+    // [DIY新增-画布按钮形状同步] 画布按钮保存了独立的控件快照；模板资源更新后，
+    // 也必须刷新这些快照中的状态贴图和子贴图，不能只更新左侧按钮模板。
+    function refreshButtonImageResourceReference(resourceId, source) {
+      if (!source?.objectUrl) return 0;
+      let updatedCount = 0;
+      scenes.forEach((scene) => {
+        scene.sceneState.nodes.forEach((node) => {
+          if (node.type !== '按钮' || !node.buttonComponent) return;
+          const component = node.buttonComponent;
+          let changed = false;
+          const images = {};
+          Object.entries(component.images ?? {}).forEach(([state, image]) => {
+            if (image?.source === 'shapes' && String(image.resourceId) === String(resourceId)) {
+              images[state] = { ...image, name: source.name, objectUrl: source.objectUrl, ownsObjectUrl: false };
+              changed = true;
+              updatedCount += 1;
+            } else {
+              images[state] = image;
+            }
+          });
+          const children = (component.children ?? []).map((child) => {
+            const image = child.image;
+            if (image?.source !== 'shapes' || String(image.resourceId) !== String(resourceId)) return child;
+            changed = true;
+            updatedCount += 1;
+            return { ...child, image: { ...image, name: source.name, objectUrl: source.objectUrl, ownsObjectUrl: false } };
+          });
+          if (changed) node.buttonComponent = { ...component, images, children };
+        });
+      });
+      return updatedCount;
+    }
+
+    // [DIY资源删除防护] 与左侧按钮模板一样，画布按钮也可能持有形状或自定义贴图快照。
+    // 删除前应统一统计，避免回收 URL 后留下白框或失效贴图。
+    function countButtonImageResourceReferences(resourceId) {
+      return scenes.reduce((total, scene) => total + scene.sceneState.nodes.reduce((count, node) => {
+        if (node.type !== '按钮' || !node.buttonComponent) return count;
+        const stateCount = Object.values(node.buttonComponent.images ?? {}).filter((image) => (
+          ['shapes', 'custom'].includes(image?.source) && String(image.resourceId) === String(resourceId)
+        )).length;
+        const childCount = (node.buttonComponent.children ?? []).filter((child) => (
+          ['shapes', 'custom'].includes(child.image?.source) && String(child.image.resourceId) === String(resourceId)
+        )).length;
+        return count + stateCount + childCount;
+      }, 0), 0);
+    }
+
+    // [DIY新增-形状贴图资源删除] 资源被确认删除时一并移除各场景引用节点，
+    // 同步图层树及选中项，避免留下无法显示、无法继续编辑的失效贴图节点。
+    function removeImageNodesByResourceId(resourceId) {
+      let removedCount = 0;
+      scenes.forEach((scene) => {
+        const removedIds = new Set(scene.sceneState.nodes
+          .filter((node) => node.type === '图片' && String(node.ddImage) === String(resourceId))
+          .map((node) => String(node.id)));
+        if (!removedIds.size) return;
+        scene.sceneState.nodes.splice(0, scene.sceneState.nodes.length, ...scene.sceneState.nodes.filter((node) => !removedIds.has(String(node.id))));
+        scene.layerTreeState.syncNodes(scene.sceneState.nodes);
+        if (removedIds.has(String(scene.activeNodeId))) {
+          scene.activeNodeId = scene.sceneState.nodes[0]?.id ?? null;
+        }
+        removedCount += removedIds.size;
+      });
+      return removedCount;
+    }
+
     // [DIY新增-场景切换] 仅切换活动场景指针，保留各场景自己的节点、图层树和选中状态。
     function switchScene(sceneId) {
       const target = scenes.find((scene) => scene.id === String(sceneId));
@@ -331,6 +414,10 @@
       setDefaultScene,
       getDefaultSceneId: () => defaultSceneId,
       getActiveScene,
+      refreshImageResourcePreview,
+      refreshButtonImageResourceReference,
+      countButtonImageResourceReferences,
+      removeImageNodesByResourceId,
       switchScene,
       // [DIY新增-场景重命名接口] 只改场景名称及其图层根标签，不改变活动场景或 Scene 节点。
       renameScene,

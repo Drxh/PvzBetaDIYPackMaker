@@ -204,6 +204,49 @@
       return component;
     }
 
+    // [DIY新增-形状贴图引用刷新] 形状资源编辑后会替换临时 SVG URL；按钮状态贴图和子贴图
+    // 只保存资源 ID，因此按 ID 原位换成新 URL，避免按钮预览与画布按钮出现失效图片。
+    function refreshResourceReference(resourceId, source) {
+      if (!source?.objectUrl) return 0;
+      let updatedCount = 0;
+      components.forEach((component, index) => {
+        const images = {};
+        let changed = false;
+        for (const state of BUTTON_IMAGE_STATES) {
+          const image = component.images[state];
+          if (image?.source === 'shapes' && String(image.resourceId) === String(resourceId)) {
+            images[state] = Object.freeze({ ...image, name: source.name, objectUrl: source.objectUrl, ownsObjectUrl: false });
+            changed = true;
+            updatedCount += 1;
+          } else {
+            images[state] = image;
+          }
+        }
+        const children = component.children.map((child) => {
+          const image = child.image;
+          if (image?.source !== 'shapes' || String(image.resourceId) !== String(resourceId)) return child;
+          changed = true;
+          updatedCount += 1;
+          return Object.freeze({ ...child, image: Object.freeze({ ...image, name: source.name, objectUrl: source.objectUrl, ownsObjectUrl: false }) });
+        });
+        if (changed) components[index] = Object.freeze({ ...component, images: Object.freeze(images), children: Object.freeze(children), updatedAt: Date.now() });
+      });
+      return updatedCount;
+    }
+
+    // [DIY资源删除防护] 按钮仍使用形状或自定义贴图时不能删除，否则四状态或子贴图会留下失效 URL。
+    function countResourceReferences(resourceId) {
+      return components.reduce((count, component) => {
+        const stateCount = BUTTON_IMAGE_STATES.filter((state) => (
+          ['shapes', 'custom'].includes(component.images[state]?.source) && String(component.images[state].resourceId) === String(resourceId)
+        )).length;
+        const childCount = component.children.filter((child) => (
+          ['shapes', 'custom'].includes(child.image?.source) && String(child.image.resourceId) === String(resourceId)
+        )).length;
+        return count + stateCount + childCount;
+      }, 0);
+    }
+
     function revokeAll() {
       for (const component of components) {
         for (const state of BUTTON_IMAGE_STATES) {
@@ -225,7 +268,7 @@
       return true;
     }
 
-    return Object.freeze({ createDraft, setDraftImage, clearDraftImage, setDraftText, clearDraftText, addDraft, updateDraft, discardDraft, list, get, remove, revokeAll, getSnapshot, restoreSnapshot });
+    return Object.freeze({ createDraft, setDraftImage, clearDraftImage, setDraftText, clearDraftText, addDraft, updateDraft, discardDraft, list, get, remove, refreshResourceReference, countResourceReferences, revokeAll, getSnapshot, restoreSnapshot });
   }
 
   window.PvzBetaDIYMaker = Object.assign(window.PvzBetaDIYMaker ?? {}, { createButtonComponentLibrary });

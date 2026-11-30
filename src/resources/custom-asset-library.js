@@ -56,6 +56,17 @@
       return assets.find((asset) => asset.id === assetId) ?? null;
     }
 
+    // [DIY自定义贴图删除] 只回收该资源自身的 URL，并同步释放重复导入判定；
+    // 调用方必须先确认画布和按钮均不再引用该资源，避免产生失效贴图。
+    function remove(assetId) {
+      const index = assets.findIndex((asset) => asset.id === String(assetId));
+      if (index < 0) return null;
+      const [asset] = assets.splice(index, 1);
+      importedFileKeys.delete(getFileKey(asset.file));
+      URL.revokeObjectURL(asset.objectUrl);
+      return asset;
+    }
+
     function revokeAll() {
       assets.forEach((asset) => URL.revokeObjectURL(asset.objectUrl));
       importedFileKeys.clear();
@@ -128,7 +139,7 @@
       });
     }
 
-    return Object.freeze({ assets, importFiles, get, revokeAll, exportProjectAssets, stageProjectAssets, applyProjectAssetStage });
+    return Object.freeze({ assets, importFiles, get, remove, revokeAll, exportProjectAssets, stageProjectAssets, applyProjectAssetStage });
   }
 
   window.PvzBetaDIYMaker = Object.assign(window.PvzBetaDIYMaker ?? {}, { createCustomAssetLibrary });
