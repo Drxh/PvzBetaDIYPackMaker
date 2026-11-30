@@ -10,7 +10,9 @@ DIY 包制作器的网页原型。当前提供 Scenes 的图形编辑器式界�
 
 字体控件支持通过“加载字体文件（可多选）”一次选择多个 `.ttf`、`.otf`、`.woff`、`.woff2` 文件并批量加载；普通用户界面不提供字体目录导入入口。工程缺失字体修复流程内部仍保留目录选择能力。
 
-此版本仅为界面原型，尚未写入 JSON 或导出 DLL。
+制作器现已支持独立工程文件 `.pvzdiyproject.json` 的保存与读取；工程文件包含可编辑的 Scenes、变量、控件、形状、自定义贴图和关卡会话数据，但不保存撤回历史、浏览器临时 UI 状态或本地原生资源绑定。DLL 导出仍是独立的后续工作。
+
+完整的当前模块边界、数据归属与后续功能接入点见 [docs/DIYPackMaker_Architecture.md](docs/DIYPackMaker_Architecture.md)。新增功能前必须先确认它是否属于工程内容、是否应进入历史快照；未经明确要求不得提前改动工程 JSON 或 DLL 导出格式。
 
 ## 一键更新
 
@@ -28,7 +30,7 @@ DIYPackMaker_Update_v版本_YYYYMMDD-HHMMSS.zip
 
 修改前需阅读本文件、工作区 `AGENTS.md` 与 `PvzBetaAGENT/Mod框架Bot/AGENT.md`。
 
-- 本项目仍未建立首次提交；现有文件均属于当前用户工作。未经明确要求，不要删除、重置、提交或推送。
+- 项目已处于持续维护的 Git 仓库。既有未提交和未跟踪文件默认属于用户或上一次已授权工作；未经明确要求，不要删除、重置、覆盖、提交或推送。
 - 默认只做静态检查；不要自行启动游戏。浏览器交互验证由用户决定。
 - 不能擅自新增 JSON 键、节点类型、伪函数或 DLL 行为。当前编辑器内存模型不是最终 JSON 规范。
 - 保持模块职责分离，禁止为了方便把模型、资源读取、吸附计算全部堆进 `app.js`。
@@ -59,7 +61,7 @@ DIYPackMaker_Update_v版本_YYYYMMDD-HHMMSS.zip
 - 新建与重命名的场景名称只允许中文、英文、数字、下划线和连字符；空名称、双引号、控制字符及其他字符均不接受；新建或重命名均检查重复。
 - 支持批量新增：名称中的 `%d` 从 1 开始替换；未填写 `%d` 时自动追加 `_%d`。在总数上限内一次性校验整批名称和重名冲突，失败时不创建任何场景；成功后自动切换到第一个新场景。
 - 各场景在当前编辑会话独立持有节点数组、图层/文件夹树、绘制顺序和选中节点 ID；切换刷新画布、图层和属性面板。
-- 当前场景管理只保存在页面内存中，刷新网页会恢复初始场景；场景持久化序列化/保存尚未实现。
+- 场景可随工程文件保存和读取；刷新网页后的会话状态不会自动恢复，必须由用户选择工程文件重新加载。
 - 当前不提供场景复制、排序或场景文件夹。
 
 ### 工程历史记录
@@ -73,7 +75,7 @@ DIYPackMaker_Update_v版本_YYYYMMDD-HHMMSS.zip
 - `Ctrl+Z` 撤回一步；`Ctrl+Shift+Z` 重做一步。input、textarea、select、可编辑区域及 dialog 内保留浏览器原生输入撤回。
 - 节点拖动/缩放在指针手势结束时合并为一条记录；连续输入在 change 或失焦时统一提交。纯 UI 导航（选择节点、切换场景/页签、搜索、悬停、展开/折叠文件夹）不会单独写入历史。
 - 新修改会清空其后的重做分支；最多保留 100 条工程修改记录，超出后移除最旧记录。
-- 历史仅驻留当前浏览器编辑会话内存，刷新页面即清空；不实现工程保存、JSON 导出或 DLL 修改。
+- 历史仅驻留当前浏览器编辑会话内存，刷新页面即清空；工程读取后会重新建立一条已保存的初始状态。工程文件保存/读取已实现，DLL 导出规则仍未在此处实现。
 
 ### 场景画布
 
@@ -110,9 +112,8 @@ DIYPackMaker_Update_v版本_YYYYMMDD-HHMMSS.zip
 
 以下项目目前只有界面或预留，不能当作完成：
 
-- `按钮`、`文字`资源页的“新增按钮”“新增文字”入口没有实际创建功能。
-- 保存、JSON 导入导出、Scenes 序列化、按钮参数编辑、文字转贴图、DLL 打包导出未实现。
-- 顶栏“保存”“导出 DLL”是视觉占位。
+- DLL 打包导出和运行时 JSON 语法仍未实现；顶栏“导出 DLL”不可作为完成能力。
+- 弹窗/MessageBox 编辑、动作转运行时函数、工程 JSON 中的弹窗字段均尚未实现。
 - 右键已拦截，但没有右键菜单。
 
 ## 文件职责
@@ -131,6 +132,10 @@ DIYPackMaker_Update_v版本_YYYYMMDD-HHMMSS.zip
 | `src/editor/layer-tree-state.js` | 编辑器图层树、根图层名称同步、文件夹关系、拖放排序、扁平节点绘制顺序；不写入 Scene JSON |
 | `src/editor/canvas-preferences.js` | 网格与吸附偏好；不参与未来 Scenes JSON 导出 |
 | `src/editor/control-alignment-snapper.js` | 控件边缘 / 中心线吸附和辅助线信息 |
+| `src/editor/button-component-library.js` / `button-child-*` | 按钮模板、状态贴图、子图层及其预览/几何辅助；场景按钮实例保存独立快照 |
+| `src/editor/level-panel-controller.js` | 左侧关卡页、临时关卡列表、胜利后设置变量；当前未进入工程导出语法 |
+| `src/editor/project-file-controller.js` | 工程文件格式、完整校验、资源序列化与原子恢复事务 |
+| `src/editor/variable-library.js` / `variable-panel-controller.js` | Save / Data / Config 变量模型与左侧面板编辑流程 |
 | `src/editor/testdll-scene.js` | 演示场景种子数据；当前应保持空节点数组 |
 | `src/resources/` | DDImage 目录、本地资源绑定、IndexedDB 与自定义贴图库 |
 | `tools/Import-DDImageCatalog.ps1` | 变量表转 DDImage 前端目录的导入工具，不是运行时脚本 |

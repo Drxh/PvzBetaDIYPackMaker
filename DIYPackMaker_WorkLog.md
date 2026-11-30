@@ -1341,6 +1341,8 @@
 - `src/editor/project-font-resolver.js`
 - `tests/project-font-resolver.test.js`
 - `tests/project-load-font-integration.test.js`
+
+
 - `DIYPackMaker_WorkLog.md`
 
 ### 更新包
@@ -1582,3 +1584,28 @@
 - `DIYPackMaker_WorkLog.md`
 - `tests/font-component-multi-file-import.test.js`（新增）
 - `tests/project-load-font-integration.test.js`
+
+## 2026-11-30：编辑器模块索引与既有交互整理
+
+### 当前结构审查
+
+- 以当前工作区源码为准确认：`app.js` 负责页面装配、画布和跨面板协调；场景、变量、关卡、资源、工程读写和历史均已有独立模块。
+- 按钮动作编辑仍主要位于 `app.js`，同时耦合按钮专用草稿、参数控件与工程历史。后续弹窗回调复用该能力时，应只抽取动作草稿和参数渲染这一最小共享边界，不能复制两套动作类型、校验和选择器。
+- 关卡、按钮子图层、文字、形状、自定义贴图、工程文件及资源绑定的职责已登记到架构索引，后续新增能力先判断是否属于工程内容和是否需要进入历史快照。
+
+### 文档整理
+
+- 新增 `docs/DIYPackMaker_Architecture.md`，记录页面编排、编辑状态、工程文件/历史、资源边界和最低静态验证方式。
+- 更新 `README.md`：更正工程文件读写、场景持久化和历史记录的现状；明确 DLL 导出、MessageBox/弹窗工程字段均尚未实现。
+
+### 已整理的既有功能
+
+- 自定义贴图的历史缓存、引用保护和历史差异刷新。
+- 按钮“进入关卡”的选择、变量搜索、动作依赖清理与删除前告警。
+- 画布图片节点与按钮子图层的方向键微移，以及避免内部计数器误生成“修改工程”历史记录。
+
+### 验证
+
+- 既有功能提交前已执行 `node --test tests/*.test.js`：199 项通过、0 项失败。
+- 已执行 `node --check app.js`、全部 `src` 脚本检查及 `git diff --check`，均通过。
+- 本轮仅整理文档与日志；未启动浏览器或游戏。
