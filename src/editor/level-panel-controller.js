@@ -35,9 +35,14 @@
   }
 
   // [DIY预留-关卡历史快照] 关卡仍不进入 JSON/导出；仅在当前编辑会话中参与工程撤回与重做。
+  // [DIY修复-关卡胜利变量持久化] 已保存的关卡不允许带无变量引用的空动作；
+  // 编辑草稿可暂时保留空行，最终保存时再通过此函数过滤。
   function normalizeVictoryActions(actions) {
     return (Array.isArray(actions) ? actions : [])
-      .filter((action) => action?.type === '设置变量' && String(action.id ?? '').trim())
+      .filter((action) => action?.type === '设置变量'
+        && String(action.id ?? '').trim()
+        && String(action.variable?.scope ?? '').trim()
+        && String(action.variable?.id ?? '').trim())
       .map((action) => Object.freeze({
         id: String(action.id),
         type: '设置变量',
@@ -45,6 +50,19 @@
           ? { scope: String(action.variable.scope), id: String(action.variable.id) } : null,
         value: String(action.value ?? ''),
       }));
+  }
+
+  // [DIY导出-关卡差异持久化] Feature.patches 是相对 Hook 内置 NormalDIY 的紧凑差异，
+  // 可安全写入工程 JSON 和历史；完整 βdiy 原文件始终不属于工程数据。
+  function normalizeDiyPatches(patches) {
+    return (Array.isArray(patches) ? patches : [])
+      .filter((patch) => Number.isInteger(Number(patch?.offset)) && Number(patch.offset) >= 0
+        && Array.isArray(patch?.bytes) && patch.bytes.length > 0)
+      .map((patch) => Object.freeze({
+        offset: Number(patch.offset),
+        bytes: Object.freeze(patch.bytes.map((value) => Number(value)).filter((value) => Number.isInteger(value) && value >= 0 && value <= 0xff)),
+      }))
+      .filter((patch) => patch.bytes.length > 0);
   }
 
   function normalizeLevelSnapshot(snapshot) {
@@ -55,8 +73,22 @@
         id: String(entry.id).trim(),
         name: String(entry.name).trim(),
         fileName: String(entry.fileName ?? '').trim(),
+        // 缺省字段兼容导出功能之前保存的旧工程；空数组表示已确认与 NormalDIY 完全一致。
+        ...(Array.isArray(entry.diyPatches) ? { diyPatches: normalizeDiyPatches(entry.diyPatches) } : {}),
         victoryActions: normalizeVictoryActions(entry.victoryActions),
       }));
+  }
+
+  // [DIY修复-关卡胜利变量引用解析] 变量 ID 本身包含冒号（例如 variable:1），
+  // 只能按第一个冒号拆分分区与 ID，不能使用 split(':') 丢失 ID 后半段。
+  function parseVictoryVariableReference(value) {
+    const text = String(value ?? '');
+    const separatorIndex = text.indexOf(':');
+    if (separatorIndex <= 0 || separatorIndex >= text.length - 1) return null;
+    return {
+      scope: text.slice(0, separatorIndex),
+      id: text.slice(separatorIndex + 1),
+    };
   }
 
   function getNextLevelId(levels) {
@@ -67,8 +99,11 @@
     return largestId + 1;
   }
 
-  function createLevelPanelController({ elements, variableLibrary, captureHistory, onMutation, validateBetaDiyFile, beforeDeleteLevel }) {
+  function createLevelPanelController({ elements, variableLibrary, captureHistory, onMutation, validateBetaDiyFile, createDiyDifferencePatches, beforeDeleteLevel, openVariableEditor }) {
     let levels = [];
+    // [DIY导出-旧工程文件回退] 新关卡会立刻持久化 diyPatches；此 Map 只兼容旧工程
+    // 尚未保存差异时的一次性导出回退，不能写入工程 JSON 或历史。
+    const sourceFilesByLevelId = new Map();
     let pendingFile = null;
     let activePage = 'file';
     let nextId = 1;
@@ -85,8 +120,18 @@
       return { id: `level-victory-action:${nextVictoryActionId++}`, type: '设置变量', variable: null, value: '' };
     }
 
-    function cloneVictoryActions(actions) {
-      return normalizeVictoryActions(structuredClone(actions));
+    // [DIY修复-关卡胜利变量草稿] 编辑中的行必须是可变草稿；旧实现复用了冻结的持久化对象，
+    // 导致选择变量和填写数值看似操作成功、实际没有写入。
+    function cloneVictoryActionDrafts(actions) {
+      return (Array.isArray(actions) ? structuredClone(actions) : [])
+        .filter((action) => action?.type === '设置变量' && String(action.id ?? '').trim())
+        .map((action) => ({
+          id: String(action.id),
+          type: '设置变量',
+          variable: action.variable?.scope && action.variable?.id
+            ? { scope: String(action.variable.scope), id: String(action.variable.id) } : null,
+          value: String(action.value ?? ''),
+        }));
     }
 
     function getVictoryActionEntry(action) {
@@ -151,7 +196,13 @@
           option.selected = action.variable?.scope === scope && action.variable?.id === entry.id;
           select.append(option);
         }));
-        row.append(remove, badge, label, select);
+        const createVariable = document.createElement('button');
+        createVariable.type = 'button';
+        createVariable.className = 'level-victory-action-create-variable';
+        createVariable.dataset.levelVictoryCreateVariable = action.id;
+        createVariable.dataset.levelVictoryContext = context;
+        createVariable.textContent = '＋ 新建变量';
+        row.append(remove, badge, label, select, createVariable);
         const entry = getVictoryActionEntry(action);
         if (entry) {
           row.classList.add('has-value');
@@ -193,11 +244,30 @@
     function setVictoryActionVariable(context, actionId, value) {
       const action = getVictoryActionById(context, actionId);
       if (!action) return;
-      const [scope, id] = String(value ?? '').split(':');
-      const entry = scope && id ? variableLibrary?.get(scope, id) : null;
-      action.variable = entry ? { scope, id } : null;
+      const reference = parseVictoryVariableReference(value);
+      const entry = reference ? variableLibrary?.get(reference.scope, reference.id) : null;
+      action.variable = entry ? { scope: reference.scope, id: entry.id } : null;
       action.value = defaultVictoryActionValue(entry);
       renderVictoryActions(context);
+    }
+
+    // [DIY修复-关卡胜利变量新建] 变量由既有编辑器真实保存，先写全局“新增变量”历史，
+    // 再回填关卡草稿；编辑关卡的历史基线随之推进，最终顺序固定为“新增变量 → 修改关卡”。
+    function createVictoryActionVariable(context, actionId) {
+      const action = getVictoryActionById(context, actionId);
+      if (!action || typeof openVariableEditor !== 'function') return;
+      const scope = action.variable?.scope || 'Save';
+      openVariableEditor(scope, null, {
+        onSaved: (saved) => {
+          const entry = Array.isArray(saved) ? saved[0] : saved;
+          const current = getVictoryActionById(context, actionId);
+          if (!entry || !current) return;
+          current.variable = { scope, id: entry.id };
+          current.value = defaultVictoryActionValue(entry);
+          if (context === 'edit') editHistoryBefore = captureHistory?.() ?? editHistoryBefore;
+          renderVictoryActions(context);
+        },
+      });
     }
 
     function setVictoryActionValue(context, actionId, value, normalize = false) {
@@ -255,6 +325,7 @@
     }
 
     async function setPendingFile(files) {
+      const sourceFile = Array.from(files ?? []).find((entry) => entry && typeof entry.name === 'string') ?? null;
       const validationId = ++pendingValidationId;
       pendingFile = null;
       elements.levelFileStatus.textContent = '正在校验关卡文件…';
@@ -262,7 +333,19 @@
       elements.confirmLevelFile.disabled = true;
       const validation = await validateLevelFile(files, validateBetaDiyFile);
       if (validationId !== pendingValidationId) return;
-      pendingFile = validation;
+      let diyPatches = null;
+      if (validation?.isValid && sourceFile && typeof createDiyDifferencePatches === 'function') {
+        try {
+          diyPatches = createDiyDifferencePatches(await sourceFile.arrayBuffer());
+        } catch (error) {
+          pendingFile = Object.freeze({ ...validation, isValid: false, sourceFile: null, message: error?.message || '无法生成关卡差异' });
+          elements.levelFileStatus.textContent = pendingFile.message;
+          elements.levelFileStatus.classList.remove('is-ready');
+          elements.confirmLevelFile.disabled = true;
+          return;
+        }
+      }
+      pendingFile = Object.freeze({ ...validation, sourceFile: validation?.isValid ? sourceFile : null, diyPatches });
       if (!pendingFile.isValid) {
         elements.levelFileStatus.textContent = pendingFile.message;
         elements.levelFileStatus.classList.remove('is-ready');
@@ -303,7 +386,8 @@
       elements.levelReplacementFileInput.value = '';
       elements.levelReplacementStatus.textContent = '尚未选择替换文件';
       elements.levelReplacementStatus.classList.remove('is-ready');
-      elements.confirmLevelReplacement.disabled = true;
+      // 保存动作始终可用：用户可能只修改胜利变量而不替换关卡文件。
+      elements.confirmLevelReplacement.disabled = false;
     }
 
     function getEditingLevel() {
@@ -314,7 +398,7 @@
       const level = levels.find((entry) => entry.id === levelId);
       if (!level) return;
       editingLevelId = level.id;
-      editingVictoryActions = cloneVictoryActions(level.victoryActions);
+      editingVictoryActions = cloneVictoryActionDrafts(level.victoryActions);
       editHistoryBefore = captureHistory?.();
       elements.levelEditTitle.textContent = '编辑关卡';
       elements.levelEditName.textContent = level.name;
@@ -328,68 +412,82 @@
       if (elements.levelEditDialog.open) elements.levelEditDialog.close();
     }
 
-    function commitEditingVictoryActions() {
+    // [DIY修复-关卡编辑提交] 只有“保存”才将草稿一次性写回关卡；取消、关闭和 Escape 一律丢弃草稿。
+    function saveEditingLevel() {
       const level = getEditingLevel();
-      if (!level) return;
-      const nextActions = cloneVictoryActions(editingVictoryActions);
-      if (JSON.stringify(level.victoryActions ?? []) === JSON.stringify(nextActions)) return;
-      levels = levels.map((entry) => entry.id === level.id
-        ? Object.freeze({ ...entry, victoryActions: nextActions })
-        : entry);
+      if (!level) return false;
+      const nextActions = normalizeVictoryActions(editingVictoryActions);
+      const hasReplacement = Boolean(pendingReplacement?.isValid);
+      const updated = Object.freeze({
+        ...level,
+        victoryActions: nextActions,
+        ...(hasReplacement ? {
+          name: pendingReplacement.name,
+          fileName: pendingReplacement.fileName,
+          diyPatches: pendingReplacement.diyPatches ?? [],
+        } : {}),
+      });
+      if (JSON.stringify(level) === JSON.stringify(updated)) {
+        dismissEditDialog();
+        return false;
+      }
+      levels = levels.map((entry) => entry.id === level.id ? updated : entry);
+      if (hasReplacement && pendingReplacement?.sourceFile) sourceFilesByLevelId.set(level.id, pendingReplacement.sourceFile);
       renderLevelList();
-      onMutation?.(editHistoryBefore, { historyLabel: `修改关卡胜利变量 ${level.name}` });
+      onMutation?.(editHistoryBefore, {
+        historyLabel: hasReplacement ? `修改关卡 ${updated.name}` : `修改关卡胜利变量 ${level.name}`,
+      });
       editHistoryBefore = null;
+      dismissEditDialog();
+      return true;
     }
 
     function closeEditDialog() {
-      commitEditingVictoryActions();
       dismissEditDialog();
     }
 
     async function setPendingReplacement(files) {
+      const sourceFile = Array.from(files ?? []).find((entry) => entry && typeof entry.name === 'string') ?? null;
       const validationId = ++replacementValidationId;
       pendingReplacement = null;
       elements.levelReplacementStatus.textContent = '正在校验替换文件…';
       elements.levelReplacementStatus.classList.remove('is-ready');
-      elements.confirmLevelReplacement.disabled = true;
+      elements.confirmLevelReplacement.disabled = false;
       const validation = await validateLevelFile(files, validateBetaDiyFile);
       if (validationId !== replacementValidationId) return;
-      pendingReplacement = validation;
+      let diyPatches = null;
+      if (validation?.isValid && sourceFile && typeof createDiyDifferencePatches === 'function') {
+        try {
+          diyPatches = createDiyDifferencePatches(await sourceFile.arrayBuffer());
+        } catch (error) {
+          pendingReplacement = Object.freeze({ ...validation, isValid: false, sourceFile: null, message: error?.message || '无法生成关卡差异' });
+          elements.levelReplacementStatus.textContent = pendingReplacement.message;
+          return;
+        }
+      }
+      pendingReplacement = Object.freeze({ ...validation, sourceFile: validation?.isValid ? sourceFile : null, diyPatches });
       if (!validation.isValid) {
         elements.levelReplacementStatus.textContent = validation.message;
         return;
       }
       elements.levelReplacementStatus.textContent = `已通过校验：“${validation.fileName}”`;
       elements.levelReplacementStatus.classList.add('is-ready');
-      elements.confirmLevelReplacement.disabled = false;
-    }
-
-    function replaceEditingLevelFile() {
-      commitEditingVictoryActions();
-      const level = getEditingLevel();
-      if (!level || !pendingReplacement?.isValid) return;
-      const historyBefore = captureHistory?.();
-      const updated = Object.freeze({
-        ...level,
-        name: pendingReplacement.name,
-        fileName: pendingReplacement.fileName,
-      });
-      levels = levels.map((entry) => entry.id === level.id ? updated : entry);
-      renderLevelList();
-      dismissEditDialog();
-      onMutation?.(historyBefore, { historyLabel: `修改关卡 ${level.name}` });
     }
 
     function addPendingFile() {
       if (!pendingFile?.isValid) return;
       // [DIY预留-关卡新增历史] 文件内容尚未解析，记录的只是会话内关卡条目及其名称。
       const historyBefore = captureHistory?.();
+      const levelId = `level-${nextId++}`;
       const level = Object.freeze({
-        id: `level-${nextId++}`,
+        id: levelId,
         name: pendingFile.name,
         fileName: pendingFile.fileName,
-        victoryActions: cloneVictoryActions(pendingVictoryActions),
+        // 新建关卡即保存差异；之后工程重新读取也不需要浏览器重新授权文件。
+        diyPatches: pendingFile.diyPatches ?? [],
+        victoryActions: normalizeVictoryActions(pendingVictoryActions),
       });
+      if (pendingFile.sourceFile) sourceFilesByLevelId.set(levelId, pendingFile.sourceFile);
       levels = [...levels, level];
       renderLevelList();
       closeCreateDialog();
@@ -477,7 +575,10 @@
           const action = getVictoryActionById(toggle.dataset.levelVictoryContext, toggle.dataset.levelVictoryBool);
           if (!action) return;
           setVictoryActionValue(toggle.dataset.levelVictoryContext, action.id, action.value === 'true' ? 'false' : 'true', true);
+          return;
         }
+        const createVariable = event.target.closest('[data-level-victory-create-variable]');
+        if (createVariable) createVictoryActionVariable(createVariable.dataset.levelVictoryContext, createVariable.dataset.levelVictoryCreateVariable);
       }
 
       function handleVictoryActionChange(event) {
@@ -519,7 +620,7 @@
         elements.levelReplacementFileInput.click();
       });
       elements.levelReplacementFileInput.addEventListener('change', () => void setPendingReplacement(elements.levelReplacementFileInput.files));
-      elements.confirmLevelReplacement.addEventListener('click', replaceEditingLevelFile);
+      elements.confirmLevelReplacement.addEventListener('click', saveEditingLevel);
       document.querySelectorAll('[data-level-create-page]').forEach((tab) => {
         tab.addEventListener('click', () => setCreatePage(tab.dataset.levelCreatePage));
       });
@@ -549,6 +650,8 @@
     return Object.freeze({
       attachEvents,
       getLevels: () => [...levels],
+      // 仅给资源包导出器读取本次用户已选择的关卡文件；工程持久化与历史均不暴露 File 对象。
+      getLevelSourceFile: (levelId) => sourceFilesByLevelId.get(String(levelId)) ?? null,
       removeVictoryVariableReferences,
       deleteLevel,
       getSnapshot,
@@ -560,7 +663,9 @@
     createLevelPanelController,
     isSupportedLevelFileName,
     normalizeLevelSnapshot,
+    normalizeDiyPatches,
     summarizeLevelFile,
     validateLevelFile,
+    parseVictoryVariableReference,
   });
 })();

@@ -8,7 +8,7 @@ const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '..', 'src/editor/level-panel-controller.js'), 'utf8');
 const context = vm.createContext({ window: {} });
 vm.runInContext(source, context);
-const { summarizeLevelFile, normalizeLevelSnapshot, isSupportedLevelFileName, validateLevelFile } = context.window.PvzBetaDIYMaker;
+const { summarizeLevelFile, normalizeLevelSnapshot, normalizeDiyPatches, isSupportedLevelFileName, validateLevelFile, parseVictoryVariableReference } = context.window.PvzBetaDIYMaker;
 
 test('关卡文件使用去掉扩展名后的文件名作为临时关卡名称', () => {
   const result = summarizeLevelFile([{ name: '测试关卡.βdiy' }]);
@@ -50,6 +50,17 @@ test('关卡快照只保留设置变量类型的胜利后变量设置', () => {
   }]);
 });
 
+test('关卡快照保存相对默认 DIY 的差异段，而不保存完整文件字节', () => {
+  const result = normalizeLevelSnapshot({
+    levels: [{
+      id: 'level-4', name: '差异关卡', fileName: '差异关卡.βdiy',
+      diyPatches: [{ offset: 140, bytes: [1, 2, 3] }],
+    }],
+  });
+  assert.deepEqual(JSON.parse(JSON.stringify(result[0].diyPatches)), [{ offset: 140, bytes: [1, 2, 3] }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(normalizeDiyPatches([{ offset: -1, bytes: [1] }]))), []);
+});
+
 test('浏览器关卡读取拒绝 txt，即使拖入时绕过了文件选择器的 accept 属性', async () => {
   assert.equal(isSupportedLevelFileName('说明.txt'), false);
   const result = await validateLevelFile([{ name: '说明.txt', arrayBuffer: async () => new ArrayBuffer(0) }], async () => ({ valid: true }));
@@ -66,4 +77,13 @@ test('浏览器关卡读取对 .βdiy 同时执行已确认的字节校验', asy
   assert.equal(validated, true);
   assert.equal(result.isValid, false);
   assert.match(result.message, /出怪开关/);
+});
+
+// [DIY回归测试-关卡胜利变量引用] 覆盖包含冒号的变量 ID，防止下拉选择后引用丢失。
+test('关卡胜利变量引用按第一个冒号拆分，保留包含冒号的变量 ID', () => {
+  assert.deepEqual(JSON.parse(JSON.stringify(parseVictoryVariableReference('Save:variable:1'))), { scope: 'Save', id: 'variable:1' });
+  assert.deepEqual(JSON.parse(JSON.stringify(parseVictoryVariableReference('Config:variable:28:sub'))), { scope: 'Config', id: 'variable:28:sub' });
+  assert.equal(parseVictoryVariableReference(''), null);
+  assert.equal(parseVictoryVariableReference(':variable:1'), null);
+  assert.equal(parseVictoryVariableReference('Save:'), null);
 });

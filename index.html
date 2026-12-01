@@ -21,7 +21,7 @@
           <button class="toolbar-button" id="newProject" type="button">新建工程</button>
           <button class="toolbar-button" id="saveProject" type="button">保存工程</button>
           <button class="toolbar-button" id="openProject" type="button">读取工程</button>
-          <button class="toolbar-button primary" type="button">导出 DLL</button>
+          <button class="toolbar-button primary" id="exportRuntimePackage" type="button">导出 DLL</button>
           <button class="theme-switch" id="themeSwitch" type="button" aria-label="切换浅色或深色主题">
             <span class="sun">☼</span><span class="theme-slider"></span><span class="moon">☾</span>
           </button>
@@ -1046,6 +1046,14 @@
   <script src="src/editor/project-history-state.js?v=20261124-030300"></script>
   <!-- [DIY工程文件] 仅保存浏览器制作器工程，不定义 DLL 或运行时 JSON。 -->
   <script src="src/editor/project-file-controller.js?v=20261128-120000"></script>
+    <!-- [DIY导出-默认 βdiy 差异] 从 Hook 的 NormalDIY 基线计算逐段补丁，绝不缓存完整关卡文件。 -->
+    <script src="src/editor/runtime-default-diy-diff.js?v=20261201-1"></script>
+    <!-- [DIY导出-运行时计划] 仅生成 ExtraDIYList JSON 与透明贴图任务；不修改工程文件格式。 -->
+    <script src="src/editor/runtime-json-export-plan.js?v=20261201-1"></script>
+    <!-- [DIY导出-透明贴图] 将运行时计划中的文字、形状和按钮复合层输出为透明 PNG。 -->
+    <script src="src/editor/runtime-transparent-rasterizer.js?v=20261201-1"></script>
+    <!-- [DIY导出-ZIP] 打包本阶段的运行时 JSON 与导出贴图，不接入 DLL。 -->
+    <script src="src/editor/runtime-package-zip.js?v=20261201-1"></script>
   <script src="app.js?v=20261130-8"></script>
   </body>
 </html>

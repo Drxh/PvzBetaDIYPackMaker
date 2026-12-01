@@ -55,6 +55,10 @@ const {
   createControlAlignmentSnapper,
   matchesPinyinResourceSearch,
   testDllScene,
+  // [DIY导出-资源包] 运行时 JSON、透明 PNG 与 ZIP 各自独立，当前阶段不生成 DLL。
+  createRuntimeJsonExportPlan,
+  createRuntimeTransparentRasterizer,
+  buildRuntimePackageZip,
   // [DIY新增-弹窗页签] 控制器由独立脚本提前挂载；必须在主脚本解构，避免页面加载时引用未定义。
   createPopupPanelController,
 } = window.PvzBetaDIYMaker;
@@ -372,6 +376,7 @@ const elements = {
   newProject: document.querySelector('#newProject'),
   saveProject: document.querySelector('#saveProject'),
   openProject: document.querySelector('#openProject'),
+  exportRuntimePackage: document.querySelector('#exportRuntimePackage'),
   projectFileInput: document.querySelector('#projectFileInput'),
   projectLoadConfirmDialog: document.querySelector('#projectLoadConfirmDialog'),
   projectLoadProgressDialog: document.querySelector('#projectLoadProgressDialog'),
@@ -684,6 +689,8 @@ const levelPanelController = createLevelPanelController({
   openVariableEditor: (...args) => variablePanelController.openEditor(...args),
   // [DIY预留-关卡浏览器校验接入] 仅在浏览器导入关卡文件时调用；不触碰 DIY 读取器工程或导出格式。
   validateBetaDiyFile: window.PvzBetaDIYMaker.validateBetaDiyFile,
+  // [DIY导出-关卡差异持久化] 文件选择后立即转为 NormalDIY 差异，保存工程时只写这些小段。
+  createDiyDifferencePatches: window.PvzBetaDIYMaker.createNormalDiyDifferencePatches,
 });
 
 // [DIY新增-弹窗会话控制器] 弹窗本体只在其编辑器完整保存时写入内存；动作草稿通过下方共用动作窗口编辑。
@@ -1846,10 +1853,68 @@ function attachProjectHistoryEvents() {
   renderProjectHistoryList();
 }
 
+// [DIY导出-资源包] 本阶段只下载 JSON + 透明 PNG 的 ZIP，绝不创建 DLL 或改写工程数据。
+async function exportRuntimeResourcePackage() {
+  const trigger = elements.exportRuntimePackage;
+  if (!trigger || trigger.disabled) return;
+  trigger.disabled = true;
+  const previousText = trigger.textContent;
+  trigger.textContent = '正在导出…';
+  try {
+    const snapshot = captureProjectHistorySnapshot();
+    // [DIY导出-关卡差异读取] 仅在本次导出中读取用户已选 βdiy 文件的字节，交给计划器
+    // 与 Hook 内置 NormalDIY 比较。完整原文件绝不进入 ZIP、工程快照或历史记录。
+    const legacyLevels = (snapshot.levels?.levels ?? []).filter((level) => !Array.isArray(level.diyPatches));
+    const levelBytesById = new Map(await Promise.all(legacyLevels.map(async (level) => {
+      const sourceFile = levelPanelController.getLevelSourceFile(level.id);
+      if (!sourceFile) throw new Error(`关卡“${level.name}”未保留 βdiy 文件，请在关卡编辑中重新选择一次文件后再导出`);
+      return [String(level.id), new Uint8Array(await sourceFile.arrayBuffer())];
+    })));
+    const plan = createRuntimeJsonExportPlan(snapshot, {
+      levelDiyBytesById: levelBytesById,
+      // 按钮旧工程可能只记录 IMAGE_* 名称；将其解析为稳定 DDImage 地址，禁止误导出为 PNG。
+      resolveNativeAddress: (resourceId) => findDDImage(resourceId)?.address ?? null,
+    });
+    const rasterizer = createRuntimeTransparentRasterizer({
+      resolveImage: async (image) => {
+        if (typeof image === 'string') return customAssetLibrary.get(image)?.objectUrl ?? null;
+        if (!image) return null;
+        if (image.objectUrl) return image.objectUrl;
+        if (image.source === 'custom') return customAssetLibrary.get(image.resourceId)?.objectUrl ?? null;
+        if (image.source === 'shapes') return shapeAssetLibrary.get(image.resourceId)?.objectUrl ?? null;
+        return null;
+      },
+    });
+    const pngEntries = await Promise.all(plan.resources.map((task) => rasterizer.rasterize(task)));
+    const manifest = plan.resources.map(({ id, fileName, kind, nodeId, state }) => ({ id, fileName, kind, nodeId, state: state ?? null }));
+    const archive = await buildRuntimePackageZip([
+      { name: 'intro.json', data: JSON.stringify(plan.runtimeJson, null, 2) },
+      { name: 'resources/manifest.json', data: JSON.stringify(manifest, null, 2) },
+      // 关卡只保存相对 NormalDIY 的差异，供后续 DLL 构建器直接注册 Feature.patches。
+      { name: 'levels/manifest.json', data: JSON.stringify(plan.levels.map(({ id, name, fileName, patches }) => ({ id, name, fileName, patchCount: patches.length })), null, 2) },
+      ...pngEntries.map((entry) => ({ name: entry.fileName, data: entry.blob })),
+    ]);
+    const url = URL.createObjectURL(archive);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `${ensureProjectFileName(currentProjectName).replace(PROJECT_FILE_EXTENSION, '')}-资源包.zip`;
+    document.body.append(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+  } catch (error) {
+    showProjectFileMessage(`导出资源包失败：${error?.message || '未知错误'}`);
+  } finally {
+    trigger.disabled = false;
+    trigger.textContent = previousText;
+  }
+}
+
 // [DIY工程文件] 保存快捷键不创建历史项，只为当前历史游标添加保存标记，并直接打开系统另存为窗口。
 function attachProjectFileEvents() {
   elements.newProject.addEventListener('click', requestNewProject);
   elements.saveProject.addEventListener('click', () => { void saveCurrentProject(); });
+  elements.exportRuntimePackage.addEventListener('click', () => { void exportRuntimeResourcePackage(); });
   elements.projectDisplayName.addEventListener('click', openProjectNameDialog);
   elements.closeProjectName.addEventListener('click', closeProjectNameDialog);
   elements.cancelProjectName.addEventListener('click', closeProjectNameDialog);

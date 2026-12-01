@@ -26,7 +26,7 @@ function snapshot() {
     buttonComponents: { components: [{ id: 'button_1', name: '按钮', clickActions: [{ type: 'set-variable', variable: 'Save.score', value: 2 }] }] },
     fontComponents: { components: [{ id: 'font_1', name: '文字', style: { color: '#fff' } }] },
     shapeAssets: { assets: [{ id: 'shape_1', name: '矩形', kind: 'rect' }] },
-    levels: { levels: [{ id: 'level_1', name: '关卡', victoryActions: [{ variable: 'Save.score', value: 3 }] }] },
+    levels: { levels: [{ id: 'level_1', name: '关卡', diyPatches: [{ offset: 140, bytes: [1, 2, 3] }], victoryActions: [{ variable: 'Save.score', value: 3 }] }] },
   };
 }
 
@@ -52,6 +52,7 @@ test('工程文件保存后可按版本与格式读取，且不写入 blob URL',
   assert.equal(JSON.stringify(staged.document.project.fontComponents), JSON.stringify(original.fontComponents));
   assert.equal(JSON.stringify(staged.document.project.shapeAssets), JSON.stringify(original.shapeAssets));
   assert.equal(JSON.stringify(staged.document.project.levels), JSON.stringify(original.levels));
+  assert.deepEqual(JSON.parse(JSON.stringify(staged.document.project.levels.levels[0].diyPatches)), [{ offset: 140, bytes: [1, 2, 3] }]);
 });
 
 test('工程文件拒绝错误格式、未知版本、重复资源和临时 URL', () => {
