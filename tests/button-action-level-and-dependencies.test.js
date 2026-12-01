@@ -14,9 +14,11 @@ const css = read('styles.css');
 const levels = read('src/editor/level-panel-controller.js');
 const variables = read('src/editor/variable-panel-controller.js');
 const scenes = read('src/editor/scene-manager-state.js');
+const actionUtils = read('src/editor/action-draft-utils.js');
 
 test('进入关卡动作保存关卡 ID，新增后可用搜索选择器选择当前关卡', () => {
-  assert.match(app, /if \(type === '进入关卡'\) return \{ id, type, levelId: null \}/);
+  assert.match(app, /actionDraftUtils\.createAction/);
+  assert.match(actionUtils, /if \(type === '进入关卡'\) return \{ id, type, levelId: null \}/);
   assert.match(app, /function renderButtonActionLevelPicker\(\)/);
   assert.match(app, /levelPanelController\.getLevels\(\)\.filter/);
   assert.match(app, /action\.levelId = level\.id/);
@@ -39,7 +41,23 @@ test('选择变量弹层可按名称、分区或类型即时筛选，并在打�
   assert.match(css, /\.button-action-variable-search/);
 });
 
-test('删除变量、场景、关卡前扫描引用，确认后清理动作与条件体', () => {
+test('弹出弹窗动作只可搜索并引用已完整保存的弹窗', () => {
+  assert.match(actionUtils, /if \(type === '弹出弹窗'\) return \{ id, type, popupId: null \}/);
+  assert.match(actionUtils, /if \(normalized\.type === '弹出信息'\) normalized\.type = '弹出弹窗'/);
+  assert.match(html, /data-button-action-type="弹出弹窗"/);
+  assert.match(html, /id="buttonActionPopupPicker"/);
+  assert.match(html, /id="buttonActionPopupSearch"/);
+  assert.match(app, /function renderButtonActionPopupPicker\(\)/);
+  assert.match(app, /function openButtonActionPopupPicker\(actionId\)/);
+  assert.match(app, /popupPanelController\.getPopups\(\)/);
+  assert.match(app, /if \(action\.type === '弹出弹窗'\) openButtonActionPopupPicker\(action\.id\)/);
+  assert.doesNotMatch(html, /createButtonActionPopup/);
+  assert.doesNotMatch(app, /function createButtonActionPopup\(/);
+  assert.doesNotMatch(app, /allowActionSession/);
+  assert.match(css, /\.button-action-popup-search/);
+});
+
+test('删除变量、场景、关卡和弹窗前扫描引用，确认后清理动作与条件体', () => {
   // getScenes() 只给场景菜单使用，依赖扫描必须读取所有场景的实际节点。
   assert.match(scenes, /function forEachNode\(callback, \{ excludeSceneId = null \} = \{\}\)/);
   assert.match(app, /sceneManager\.forEachNode\(callback, \{ excludeSceneId \}\)/);
@@ -47,8 +65,11 @@ test('删除变量、场景、关卡前扫描引用，确认后清理动作与�
   assert.match(app, /function collectVariableDependencyReferences\(scope, entry\)/);
   assert.match(app, /function collectSceneDependencyReferences\(sceneId\)/);
   assert.match(app, /function collectLevelDependencyReferences\(levelId\)/);
+  assert.match(app, /function collectPopupDependencyReferences\(popupId\)/);
   assert.match(app, /action\?\.type === '进入关卡' && action\.levelId === levelId/);
   assert.match(app, /removeButtonActionsMatching\(\(action\) => action\?\.type === '进入关卡' && action\.levelId === levelId\)/);
+  assert.match(app, /removePopupActionDependencies/);
+  assert.match(app, /action\?\.type === '弹出弹窗' && action\.popupId === popupId/);
   assert.match(app, /node\.visibleCondition = 'true'/);
   assert.match(app, /node\.disabledCondition = 'false'/);
   assert.match(app, /levelPanelController\.removeVictoryVariableReferences\(scope, entry\.id\)/);
@@ -69,4 +90,23 @@ test('变量和关卡控制器将清理回调与实体删除合并到同一条�
   assert.match(levels, /beforeDeleteLevel/);
   assert.match(levels, /function deleteLevel\(levelId\)/);
   assert.match(levels, /function removeVictoryVariableReferences\(scope, variableId\)/);
+});
+
+test('关闭动作编辑器时会确认并丢弃未选择目标的关卡或弹窗动作', () => {
+  assert.match(app, /function discardIncompleteButtonActionsBeforeClose\(\)/);
+  assert.match(app, /buttonActionIncompleteDialog\.showModal\(\)/);
+  assert.match(app, /function confirmDiscardIncompleteButtonActions\(\)/);
+  assert.doesNotMatch(app, /window\.confirm\(/);
+  assert.match(app, /action\.type === '弹出弹窗' && !getButtonActionPopup\(action\)/);
+  assert.match(app, /discardIncompleteButtonActionsBeforeClose\(\)/);
+});
+
+test('动作编辑器新增变量会先回填草稿，再写入独立的变量历史', () => {
+  const start = app.indexOf('function createButtonActionVariable(scope)');
+  const block = app.slice(start, app.indexOf('\nfunction dependencyReferenceKey', start));
+  assert.match(block, /selectButtonActionVariable\(scope, entry\.id\)/);
+  assert.match(block, /queueMicrotask\(\(\) => commitActionSessionVariableHistory\(buttonActionSession\)\)/);
+  assert.ok(block.indexOf('selectButtonActionVariable(scope, entry.id)') < block.indexOf('queueMicrotask(() => commitActionSessionVariableHistory(buttonActionSession))'));
+  assert.match(app, /variableOnlySnapshot\.scenes = structuredClone\(historyBefore\.scenes\)/);
+  assert.doesNotMatch(app, /variableOnlySnapshot\.scenes = cloneButtonActionValue/);
 });

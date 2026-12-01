@@ -55,6 +55,8 @@ const {
   createControlAlignmentSnapper,
   matchesPinyinResourceSearch,
   testDllScene,
+  // [DIY新增-弹窗页签] 控制器由独立脚本提前挂载；必须在主脚本解构，避免页面加载时引用未定义。
+  createPopupPanelController,
 } = window.PvzBetaDIYMaker;
 
 const elements = {
@@ -158,6 +160,28 @@ const elements = {
   createLevelEntry: document.querySelector('#createLevelEntry'),
   levelList: document.querySelector('#levelList'),
   levelPanelEmpty: document.querySelector('#levelPanelEmpty'),
+  // [DIY新增-弹窗页签] 弹窗编辑器仅由独立控制器维护；app 只负责历史与动作编辑会话协调。
+  popupPanel: document.querySelector('#popupPanel'),
+  createPopupEntry: document.querySelector('#createPopupEntry'),
+  popupList: document.querySelector('#popupList'),
+  popupPanelEmpty: document.querySelector('#popupPanelEmpty'),
+  popupEditorDialog: document.querySelector('#popupEditorDialog'),
+  popupEditorTitle: document.querySelector('#popupEditorTitle'),
+  popupEditorError: document.querySelector('#popupEditorError'),
+  popupName: document.querySelector('#popupName'),
+  popupTitle: document.querySelector('#popupTitle'),
+  popupTitleCount: document.querySelector('#popupTitleCount'),
+  popupText: document.querySelector('#popupText'),
+  popupModeSelect: document.querySelector('#popupModeSelect'),
+  popupSingleConfig: document.querySelector('#popupSingleConfig'),
+  popupDoubleConfig: document.querySelector('#popupDoubleConfig'),
+  popupSingleLabel: document.querySelector('#popupSingleLabel'),
+  popupSingleLabelCount: document.querySelector('#popupSingleLabelCount'),
+  popupLeftLabel: document.querySelector('#popupLeftLabel'),
+  popupLeftLabelCount: document.querySelector('#popupLeftLabelCount'),
+  popupRightLabel: document.querySelector('#popupRightLabel'),
+  popupRightLabelCount: document.querySelector('#popupRightLabelCount'),
+  savePopupEditor: document.querySelector('#savePopupEditor'),
   levelCreateDialog: document.querySelector('#levelCreateDialog'),
   closeLevelCreate: document.querySelector('#closeLevelCreate'),
   cancelLevelCreate: document.querySelector('#cancelLevelCreate'),
@@ -282,6 +306,8 @@ const elements = {
   actionValue: document.querySelector('#actionValue'),
   openButtonActionEditor: document.querySelector('#openButtonActionEditor'),
   buttonActionEditorDialog: document.querySelector('#buttonActionEditorDialog'),
+  buttonActionEditorTitle: document.querySelector('#buttonActionEditorTitle'),
+  buttonActionEditorDescription: document.querySelector('#buttonActionEditorDescription'),
   addButtonAction: document.querySelector('#addButtonAction'),
   buttonActionTypeMenu: document.querySelector('#buttonActionTypeMenu'),
   buttonActionPreviewList: document.querySelector('#buttonActionPreviewList'),
@@ -298,7 +324,16 @@ const elements = {
   buttonActionLevelSearch: document.querySelector('#buttonActionLevelSearch'),
   buttonActionLevelPickerList: document.querySelector('#buttonActionLevelPickerList'),
   closeButtonActionLevelPicker: document.querySelector('#closeButtonActionLevelPicker'),
+  // [DIY新增-弹窗动作选择器] 使用独立搜索框与列表，不复用关卡元素，避免切换选择器时残留旧筛选结果。
+  buttonActionPopupPicker: document.querySelector('#buttonActionPopupPicker'),
+  buttonActionPopupSearch: document.querySelector('#buttonActionPopupSearch'),
+  buttonActionPopupPickerList: document.querySelector('#buttonActionPopupPickerList'),
+  closeButtonActionPopupPicker: document.querySelector('#closeButtonActionPopupPicker'),
   buttonActionValidationMessage: document.querySelector('#buttonActionValidationMessage'),
+  buttonActionIncompleteDialog: document.querySelector('#buttonActionIncompleteDialog'),
+  buttonActionIncompleteMessage: document.querySelector('#buttonActionIncompleteMessage'),
+  cancelButtonActionIncomplete: document.querySelector('#cancelButtonActionIncomplete'),
+  confirmButtonActionIncomplete: document.querySelector('#confirmButtonActionIncomplete'),
   nodeRenderProperties: document.querySelector('#nodeRenderProperties'),
   nodeInteractionProperties: document.querySelector('#nodeInteractionProperties'),
   buttonComponentReferenceField: document.querySelector('#buttonComponentReferenceField'),
@@ -327,6 +362,12 @@ const elements = {
   resourceStatus: document.querySelector('#resourceStatus'),
   resourceStatusDot: document.querySelector('#resourceStatusDot'),
   projectDisplayName: document.querySelector('#projectDisplayName'),
+  projectNameDialog: document.querySelector('#projectNameDialog'),
+  projectNameInput: document.querySelector('#projectNameInput'),
+  projectNameMessage: document.querySelector('#projectNameMessage'),
+  closeProjectName: document.querySelector('#closeProjectName'),
+  cancelProjectName: document.querySelector('#cancelProjectName'),
+  saveProjectName: document.querySelector('#saveProjectName'),
   projectSaveStatus: document.querySelector('#projectSaveStatus'),
   newProject: document.querySelector('#newProject'),
   saveProject: document.querySelector('#saveProject'),
@@ -481,11 +522,17 @@ const buttonPickerObjectUrls = new Set();
 let buttonPreviewInteraction = 'default';
 // [DIY新增-按钮混合动作会话] 动作草稿仅在弹窗内变更；关闭弹窗时才一次性写回节点并提交外部工程历史。
 let buttonActionSession = null;
+// [DIY新增-动作草稿共享模块] 不把弹窗回调复制成第二套按钮动作逻辑；具体宿主的保存时机仍由各自会话决定。
+const actionDraftUtils = window.PvzBetaDIYMaker.actionDraftUtils;
 let buttonActionPreviewPage = 1;
 // [DIY按钮动作-连续列表] 动作不分页；列表最多露出五条，其余通过自身滚动条继续编辑。
 const buttonActionPreviewPageSize = 5;
 let activeButtonActionVariableId = null;
 let activeButtonActionLevelId = null;
+// [DIY新增-弹窗动作选择] 单独保存当前正选择弹窗的动作 ID，不能与变量/关卡选择状态共用。
+let activeButtonActionPopupId = null;
+// [DIY动作未完成确认] 只临时保存等待确认丢弃的动作 ID；确认前不得修改会话草稿。
+let pendingIncompleteButtonActionIds = null;
 let editingButtonComponentId = null;
 // 画布按钮与左侧模板分开编辑：这里记录的节点只会写回自身的控件快照。
 let editingButtonNodeId = null;
@@ -617,6 +664,14 @@ function clearAssetSearch() {
   elements.assetSearch.value = '';
 }
 
+// [DIY工程文件-会话元数据初始化] 控制器装配期间可能采集历史快照，工程名必须先完成初始化，
+// 不能等到历史状态实例之后再声明，否则首次渲染会触发 TDZ 错误。
+let currentProjectName = '未命名 DIY 包';
+let currentProjectCreatedAt = new Date().toISOString();
+let projectDirty = false;
+let pendingProjectFile = null;
+let pendingProjectNameHistoryBefore = null;
+
 // [DIY预留-关卡本地会话] 关卡尚未拥有 JSON/导出格式；目录读取结果仅保留在当前页面会话。
 // 新增/删除仍须进入工程历史，撤回重做只恢复会话中的名称与来源信息。
 const levelPanelController = createLevelPanelController({
@@ -625,8 +680,20 @@ const levelPanelController = createLevelPanelController({
   captureHistory: captureProjectHistorySnapshot,
   onMutation: (before, event) => recordProjectHistoryFromSnapshot(before, event),
   beforeDeleteLevel: (level) => prepareLevelDependencyDeletion(level),
+  // [DIY修复-关卡胜利变量新建] 延迟引用变量面板，确保真实保存变量后先写独立历史，再回填关卡草稿。
+  openVariableEditor: (...args) => variablePanelController.openEditor(...args),
   // [DIY预留-关卡浏览器校验接入] 仅在浏览器导入关卡文件时调用；不触碰 DIY 读取器工程或导出格式。
   validateBetaDiyFile: window.PvzBetaDIYMaker.validateBetaDiyFile,
+});
+
+// [DIY新增-弹窗会话控制器] 弹窗本体只在其编辑器完整保存时写入内存；动作草稿通过下方共用动作窗口编辑。
+const popupPanelController = createPopupPanelController({
+  elements,
+  captureHistory: captureProjectHistorySnapshot,
+  // 弹窗只能由左侧页签完整保存；动作编辑器仅选择现有弹窗，不得越过动作草稿直接改动弹窗库。
+  onMutation: (before, event) => recordProjectHistoryFromSnapshot(before, event),
+  openActionEditor: openPopupCallbackActionEditor,
+  beforeDeletePopup: (popup) => preparePopupDependencyDeletion(popup),
 });
 
 const variablePanelController = createVariablePanelController({
@@ -640,6 +707,7 @@ const variablePanelController = createVariablePanelController({
   captureHistory: captureProjectHistorySnapshot,
   onMutation: (before, event) => recordProjectHistoryFromSnapshot(before, event),
   beforeDeleteVariable: (scope, entry) => prepareVariableDependencyDeletion(scope, entry),
+  popupPanelController,
 });
 
 const conditionEditorController = createConditionEditorController({
@@ -661,6 +729,8 @@ const conditionEditorController = createConditionEditorController({
 // [DIY新增-工程历史快照采集] 收集所有场景、节点、图层文件夹、变量、控件模板及默认/当前编辑状态。
 function captureProjectHistorySnapshot() {
   return {
+    // [DIY新增-工程名称历史] 名称只用于浏览器会话内的撤回/重做；写入 JSON 时由文件控制器剔除。
+    projectMeta: { name: currentProjectName },
     scenes: sceneManager.getSnapshot(),
     variables: variableLibrary.getSnapshot(),
     buttonComponents: buttonComponentLibrary.getSnapshot(),
@@ -670,6 +740,8 @@ function captureProjectHistorySnapshot() {
     // 由 customAssetLibrary 的会话缓存托管，直到对应历史分支明确被覆盖才回收。
     customAssets: customAssetLibrary.getHistorySnapshot(),
     levels: levelPanelController.getSnapshot(),
+    // 弹窗不进入工程文件；但完整保存后的会话数据必须能随 Ctrl+Z / Ctrl+Shift+Z 恢复。
+    popups: popupPanelController.getSnapshot(),
   };
 }
 
@@ -848,6 +920,8 @@ function rehydrateSceneLocalAssetPreviews() {
 function restoreProjectHistorySnapshot(snapshot) {
   historyRestoreInProgress = true;
   const previousCustomAssets = customAssetLibrary.getHistorySnapshot();
+  // [DIY修复-历史恢复左栏状态] 撤回/重做只能恢复工程内容；用户当前停留的控件、变量、关卡或弹窗页签不是工程历史。
+  const leftPanelViewState = variablePanelController.getViewState?.();
   let customAssetsRestored = false;
   try {
     const previousSnapshot = captureProjectHistorySnapshot();
@@ -871,6 +945,18 @@ function restoreProjectHistorySnapshot(snapshot) {
     if (levelPanelController.restoreSnapshot(snapshot.levels) === false) {
       if (customAssetsRestored) customAssetLibrary.restoreHistorySnapshot(previousCustomAssets);
       return false;
+    }
+    // 工程文件刻意不保存弹窗 UI；读取/新建工程的快照没有 popups 时重置为本次会话空列表。
+    if (popupPanelController.restoreSnapshot(snapshot.popups ?? { popups: [], nextId: 1 }) === false) {
+      if (customAssetsRestored) customAssetLibrary.restoreHistorySnapshot(previousCustomAssets);
+      return false;
+    }
+
+    // [DIY修复-工程名称历史恢复] 工程名不是画布 UI；只有历史快照显式带有它时才恢复，
+    // 兼容旧快照与从工程 JSON 读取的无 projectMeta 数据。
+    if (typeof snapshot?.projectMeta?.name === 'string' && snapshot.projectMeta.name.trim()) {
+      currentProjectName = snapshot.projectMeta.name.trim();
+      updateProjectFileUi();
     }
 
     // [DIY修复-历史恢复引用重新获取] 不再沿用恢复前的 Scene/图层对象，统一接收状态模块返回的新引用。
@@ -896,6 +982,8 @@ function restoreProjectHistorySnapshot(snapshot) {
       after: snapshot,
       activeFolder: activeResourceFolder,
     });
+    // 局部资源刷新可能重绘左栏内容；最后统一恢复原页签，确保变量页不会因节点/资源恢复跳回控件页。
+    variablePanelController.restoreViewState?.(leftPanelViewState);
 
     conditionEditorController.renderVariableReferences();
     conditionEditorController.renderAutocomplete();
@@ -922,14 +1010,9 @@ const projectHistory = createProjectHistory({
 function pruneCustomAssetHistoryCache() {
   customAssetLibrary.pruneHistoryCache(projectHistory.getSnapshots());
 }
+// [DIY工程文件] 工程名、保存时间与脏状态属于浏览器会话；历史快照和本地资源绑定不写入工程 JSON。
 // [DIY工程文件-新建基线] 新建工程只恢复制作器的空白初始快照；不会重载页面、不会丢失已绑定的本地资源许可。
 const newProjectSnapshot = structuredClone(captureProjectHistorySnapshot());
-
-// [DIY工程文件] 工程名、保存时间与脏状态属于浏览器会话；历史快照和本地资源绑定不写入工程 JSON。
-let currentProjectName = '未命名 DIY 包';
-let currentProjectCreatedAt = new Date().toISOString();
-let projectDirty = false;
-let pendingProjectFile = null;
 /* [DIY停用-工程读取字体会话锁] 系统字体现由每次页面启动时的 systemFontStartupController 读取；工程文件选择和恢复不再创建字体读取会话。
 let projectLoadFontReadSessionActive = false;
 */
@@ -960,11 +1043,70 @@ function markProjectSaved() {
 function showProjectFileMessage(message) {
   const text = String(message || '工程文件操作失败');
   if (!elements.projectFileMessageDialog?.showModal) {
-    window.alert(text);
+    // 制作器界面未完整加载时不能退回浏览器原生 alert，避免被网页策略拦截。
+    console.error(text);
     return;
   }
   elements.projectFileMessageText.textContent = text;
   if (!elements.projectFileMessageDialog.open) elements.projectFileMessageDialog.showModal();
+}
+
+// [DIY新增-工程名称校验] 统一按中文字符等效长度限制标题，首尾空白不会成为隐藏名称的一部分。
+function normalizeProjectName(value) {
+  return String(value ?? '').trim();
+}
+
+function getProjectNameLength(value) {
+  return Array.from(String(value ?? '')).reduce((length, character) => (
+    length + (/^[\u0000-\u00ff]$/u.test(character) ? 1 : 2)
+  ), 0);
+}
+
+function getProjectNameError(value) {
+  if (!value) return '工程名称不能为空。';
+  if (getProjectNameLength(value) > 20) return '工程名称最多 10 个中文字符等效长度。';
+  return '';
+}
+
+function setProjectNameMessage(message = '') {
+  if (!elements.projectNameMessage) return;
+  elements.projectNameMessage.textContent = message;
+  elements.projectNameMessage.hidden = !message;
+}
+
+function openProjectNameDialog() {
+  if (!elements.projectNameDialog?.showModal) return;
+  pendingProjectNameHistoryBefore = captureProjectHistorySnapshot();
+  elements.projectNameInput.value = currentProjectName;
+  setProjectNameMessage();
+  if (!elements.projectNameDialog.open) elements.projectNameDialog.showModal();
+  elements.projectNameInput.focus();
+  elements.projectNameInput.select();
+}
+
+function closeProjectNameDialog() {
+  pendingProjectNameHistoryBefore = null;
+  if (elements.projectNameDialog?.open) elements.projectNameDialog.close();
+}
+
+// [DIY新增-工程名称提交边界] 只有确认且名称实际变化时才写入历史；取消与无变化保存不污染时间线。
+function saveProjectName() {
+  const nextName = normalizeProjectName(elements.projectNameInput?.value);
+  const error = getProjectNameError(nextName);
+  if (error) {
+    setProjectNameMessage(error);
+    return false;
+  }
+  if (nextName === currentProjectName) {
+    closeProjectNameDialog();
+    return false;
+  }
+  const historyBefore = pendingProjectNameHistoryBefore ?? captureProjectHistorySnapshot();
+  currentProjectName = nextName;
+  updateProjectFileUi();
+  recordProjectHistoryFromSnapshot(historyBefore, { historyLabel: `修改工程名称 ${nextName}` });
+  closeProjectNameDialog();
+  return true;
 }
 
 async function saveCurrentProject() {
@@ -1389,6 +1531,7 @@ function getProjectHistoryNodeSubject(node) {
 // [DIY新增-工程历史动作命名] 从状态差异生成面向用户的简短操作名称，不依赖 DOM 标签文本。
 function describeProjectHistoryAction(before, after, event) {
   if (event?.historyLabel) return String(event.historyLabel);
+  if (before.projectMeta?.name !== after.projectMeta?.name) return `修改工程名称 ${after.projectMeta?.name || ''}`.trim();
   const oldScenes = before.scenes.scenes;
   const newScenes = after.scenes.scenes;
   const oldSceneIds = new Set(oldScenes.map((scene) => scene.id));
@@ -1479,6 +1622,18 @@ function describeProjectHistoryAction(before, after, event) {
     if (removed) return `删除贴图 ${removed.name}`;
     return `修改贴图参数 ${newItems.find((item) => JSON.stringify(oldItems.find((old) => old.id === item.id)) !== JSON.stringify(item))?.name || ''}`.trim();
   }
+  if (JSON.stringify(before.popups?.popups) !== JSON.stringify(after.popups?.popups)) {
+    const oldItems = before.popups?.popups || [];
+    const newItems = after.popups?.popups || [];
+    const oldIds = new Set(oldItems.map((item) => item.id));
+    const newIds = new Set(newItems.map((item) => item.id));
+    const added = newItems.find((item) => !oldIds.has(item.id));
+    const removed = oldItems.find((item) => !newIds.has(item.id));
+    if (added) return `新增弹窗 ${added.name}`;
+    if (removed) return `删除弹窗 ${removed.name}`;
+    const changed = newItems.find((item) => JSON.stringify(oldItems.find((old) => old.id === item.id)) !== JSON.stringify(item));
+    return `修改弹窗 ${changed?.name || ''}`.trim();
+  }
   if (JSON.stringify(before.customAssets?.assetIds) !== JSON.stringify(after.customAssets?.assetIds)) {
     const oldIds = new Set(before.customAssets?.assetIds || []);
     const newIds = new Set(after.customAssets?.assetIds || []);
@@ -1538,7 +1693,7 @@ function getProjectHistoryLabelParts(label, initial = false) {
     ['新增', 'add'], ['删除', 'delete'], ['移动', 'move'], ['锁定', 'lock'], ['解锁', 'unlock'], ['修改', 'edit'],
   ];
   const subjects = [
-    ['文件夹', 'folder'], ['场景', 'scene'], ['关卡', 'level'], ['变量', 'variable'], ['图层', 'layer'],
+    ['文件夹', 'folder'], ['场景', 'scene'], ['关卡', 'level'], ['弹窗', 'popup'], ['变量', 'variable'], ['图层', 'layer'],
     ['贴图', 'image'], ['按钮', 'button'], ['文字', 'text'], ['节点', 'node'], ['工程', 'project'],
   ];
   const [operation = '', operationKind = 'edit'] = operations.find(([prefix]) => value.startsWith(prefix)) || [];
@@ -1695,6 +1850,20 @@ function attachProjectHistoryEvents() {
 function attachProjectFileEvents() {
   elements.newProject.addEventListener('click', requestNewProject);
   elements.saveProject.addEventListener('click', () => { void saveCurrentProject(); });
+  elements.projectDisplayName.addEventListener('click', openProjectNameDialog);
+  elements.closeProjectName.addEventListener('click', closeProjectNameDialog);
+  elements.cancelProjectName.addEventListener('click', closeProjectNameDialog);
+  elements.saveProjectName.addEventListener('click', saveProjectName);
+  elements.projectNameInput.addEventListener('input', () => setProjectNameMessage());
+  elements.projectNameInput.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    saveProjectName();
+  });
+  elements.projectNameDialog.addEventListener('close', () => {
+    pendingProjectNameHistoryBefore = null;
+    setProjectNameMessage();
+  });
   // [DIY停用-工程字体读取旧时机] 旧版在工程按钮/文件选择事件中请求系统字体；现统一由每次页面打开时的字体门禁读取。
   /*
   elements.openProject.addEventListener('click', () => {
@@ -2134,7 +2303,7 @@ function refreshShapeResourceViews() {
 
 function createShapeAssetFromEditor() {
   if (hasReservedSearchCharacter(elements.shapeAssetName.value)) {
-    window.alert(reservedSearchCharacterMessage);
+    showProjectFileMessage(reservedSearchCharacterMessage);
     return;
   }
   const historyBefore = captureProjectHistorySnapshot();
@@ -2161,7 +2330,7 @@ function requestDeleteShapeAsset(assetId) {
   const buttonReferenceCount = buttonComponentLibrary.countResourceReferences(asset.id)
     + sceneManager.countButtonImageResourceReferences(asset.id);
   if (buttonReferenceCount) {
-    window.alert(`“${asset.name}”仍被 ${buttonReferenceCount} 处按钮贴图引用。请先在按钮控件中移除或替换该形状后再删除。`);
+    showProjectFileMessage(`“${asset.name}”仍被 ${buttonReferenceCount} 处按钮贴图引用。请先在按钮控件中移除或替换该形状后再删除。`);
     return;
   }
   const sceneReferenceCount = sceneManager.getSnapshot().scenes
@@ -2206,7 +2375,7 @@ function requestDeleteCustomAsset(assetId) {
   const buttonReferenceCount = buttonComponentLibrary.countResourceReferences(asset.id)
     + sceneManager.countButtonImageResourceReferences(asset.id);
   if (buttonReferenceCount) {
-    window.alert(`“${asset.name}”仍被 ${buttonReferenceCount} 处按钮贴图引用。请先在按钮控件中移除或替换后再删除。`);
+    showProjectFileMessage(`“${asset.name}”仍被 ${buttonReferenceCount} 处按钮贴图引用。请先在按钮控件中移除或替换后再删除。`);
     return;
   }
   const sceneReferenceCount = sceneManager.getSnapshot().scenes
@@ -2214,7 +2383,7 @@ function requestDeleteCustomAsset(assetId) {
   // 自定义图片的二进制数据不进入 Ctrl+Z 快照；若此处删除画布节点，撤回会恢复成失效引用。
   // 因此与按钮引用一致，要求先由用户移除画布引用，保证删除操作本身可逆边界清晰。
   if (sceneReferenceCount) {
-    window.alert(`“${asset.name}”仍被画布中的 ${sceneReferenceCount} 个贴图节点引用。请先替换或删除这些画布贴图后再删除资源。`);
+    showProjectFileMessage(`“${asset.name}”仍被画布中的 ${sceneReferenceCount} 个贴图节点引用。请先替换或删除这些画布贴图后再删除资源。`);
     return;
   }
   pendingShapeDeleteId = null;
@@ -3896,7 +4065,7 @@ function openTextEditorDialog(componentId = null) {
 function createFontComponentFromEditor() {
   const definition = currentFontComponentDefinition();
   if (hasReservedSearchCharacter(definition.name)) {
-    window.alert(reservedSearchCharacterMessage);
+    showProjectFileMessage(reservedSearchCharacterMessage);
     return null;
   }
   // 从按钮状态卡进入时，直接写入当前按钮草稿；绝不创建或引用左侧“文字”资源。
@@ -5303,7 +5472,7 @@ function syncButtonActionSummary(node) {
 }
 
 function cloneButtonActionValue(value) {
-  return structuredClone(value);
+  return actionDraftUtils.cloneActions(value);
 }
 
 function getButtonActionDraft() {
@@ -5320,47 +5489,21 @@ function getButtonActionVariableEntry(action) {
 }
 
 function defaultButtonActionValue(entry) {
-  if (!entry) return '';
-  if (entry.type === 'bool') return 'false';
-  if (entry.type === 'int' || entry.type === 'float') return '0';
-  return '';
+  return actionDraftUtils.defaultVariableValue(entry);
 }
 
 function normalizeButtonActionValue(entry, value) {
-  const text = String(value ?? '').trim();
-  if (!entry) return '';
-  if (entry.type === 'bool') return text === 'true' ? 'true' : 'false';
-  if (entry.type === 'int') {
-    const numeric = Number(text);
-    if (!Number.isFinite(numeric)) return '0';
-    return String(Math.max(-2147483648, Math.min(2147483647, Math.trunc(numeric))));
-  }
-  if (entry.type === 'float') {
-    const numeric = Number(text);
-    if (!Number.isFinite(numeric)) return '0';
-    return String(Math.max(-3.402823466e38, Math.min(3.402823466e38, numeric)));
-  }
-  return String(value ?? '');
+  return actionDraftUtils.normalizeVariableValue(entry, value);
 }
 
 function createButtonAction(type) {
-  const id = `button-action:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
-  if (type === '设置场景' || type === '设置默认场景') {
-    return { id, type, sceneId: sceneManager.getActiveScene()?.id ?? sceneManager.getScenes()[0]?.id ?? null };
-  }
-  if (type === '设置变量') return { id, type, variable: null, value: '' };
-  if (type === '进入关卡') return { id, type, levelId: null };
-  return { id, type };
+  return actionDraftUtils.createAction(type, {
+    defaultSceneId: sceneManager.getActiveScene()?.id ?? sceneManager.getScenes()[0]?.id ?? null,
+  });
 }
 
 function isButtonActionTypeAvailable(actionType) {
-  const actionTypes = getButtonActionDraft().map((action) => action.type);
-  if (actionType === '设置默认场景') return !actionTypes.includes(actionType);
-  if (actionType === '设置场景' || actionType === '进入关卡') {
-    // 场景切换和进入关卡会争夺一次点击的最终去向，二者只能二选一。
-    return !actionTypes.includes('设置场景') && !actionTypes.includes('进入关卡');
-  }
-  return true;
+  return actionDraftUtils.isActionTypeAvailable(getButtonActionDraft(), actionType);
 }
 
 function syncButtonActionTypeMenu() {
@@ -5399,8 +5542,10 @@ function restoreButtonActionSessionHistory(nextCursor) {
   conditionEditorController.renderAutocomplete();
   activeButtonActionVariableId = null;
   activeButtonActionLevelId = null;
+  activeButtonActionPopupId = null;
   elements.buttonActionVariablePicker.hidden = true;
   elements.buttonActionLevelPicker.hidden = true;
+  elements.buttonActionPopupPicker.hidden = true;
   renderButtonActionPreview();
   return true;
 }
@@ -5483,6 +5628,32 @@ function renderButtonActionLevelFields(action) {
   return fields;
 }
 
+// [DIY新增-弹窗动作参数] “弹出弹窗”只保存已完整创建的弹窗 ID；显示名称每次从会话弹窗库解析，
+// 从而让弹窗改名后动作预览自动同步，无需在动作里复制名称。
+function getButtonActionPopup(action) {
+  return popupPanelController.getPopups().find((popup) => popup.id === action?.popupId) ?? null;
+}
+
+function renderButtonActionPopupFields(action) {
+  const fields = document.createElement('div');
+  fields.className = 'button-action-level-fields';
+  const popup = getButtonActionPopup(action);
+  const picker = document.createElement('button');
+  picker.type = 'button';
+  picker.className = 'button-action-variable-select';
+  picker.dataset.openButtonActionPopupPicker = action.id;
+  picker.textContent = popup ? popup.name : '选择弹窗';
+  picker.title = popup?.title ? `${popup.name}（${popup.title}）` : '选择弹窗';
+  fields.append(picker);
+  if (!popup) {
+    const warning = document.createElement('small');
+    warning.className = 'button-action-level-warning';
+    warning.textContent = '未选择弹窗';
+    fields.append(warning);
+  }
+  return fields;
+}
+
 function renderButtonActionPreview() {
   const list = elements.buttonActionPreviewList;
   if (!list) return;
@@ -5496,8 +5667,8 @@ function renderButtonActionPreview() {
       row.classList.add('is-invalid');
       row.dataset.buttonActionInvalid = 'true';
     }
-    // “进入关卡”可作为空操作保留；未选择关卡仅作黄色警示，不能阻断动作窗口关闭。
-    if (action.type === '进入关卡' && !getButtonActionLevel(action)) row.classList.add('is-warning');
+    // 选择前只用黄色提示；关闭动作窗口时会明确确认并移除未完成动作。
+    if ((action.type === '进入关卡' && !getButtonActionLevel(action)) || (action.type === '弹出弹窗' && !getButtonActionPopup(action))) row.classList.add('is-warning');
     const remove = document.createElement('button');
     remove.type = 'button';
     remove.className = 'button-action-delete';
@@ -5505,6 +5676,7 @@ function renderButtonActionPreview() {
     remove.title = '删除动作';
     remove.setAttribute('aria-label', `删除动作：${action.type}`);
     remove.textContent = '×';
+    // [DIY停用-动作排序] 用户确认动作顺序由功能语义固定，不提供上移/下移入口；仅保留删除操作。
     const indexBadge = document.createElement('span');
     indexBadge.textContent = String(index + 1);
     const title = document.createElement('strong');
@@ -5514,6 +5686,7 @@ function renderButtonActionPreview() {
     if (action.type === '设置场景' || action.type === '设置默认场景') parameter.append(renderButtonActionScenePicker(action));
     else if (action.type === '设置变量') parameter.append(renderButtonActionVariableFields(action));
     else if (action.type === '进入关卡') parameter.append(renderButtonActionLevelFields(action));
+    else if (action.type === '弹出弹窗') parameter.append(renderButtonActionPopupFields(action));
     else {
       const pending = document.createElement('small');
       pending.textContent = '参数待后续定义';
@@ -5534,7 +5707,6 @@ function closeButtonActionTypeMenu() {
 
 function getButtonActionValidationError() {
   const scenes = new Set(sceneManager.getScenes().map((scene) => scene.id));
-  const levels = new Set(levelPanelController.getLevels().map((level) => level.id));
   for (const action of getButtonActionDraft()) {
     if ((action.type === '设置场景' || action.type === '设置默认场景') && !scenes.has(action.sceneId)) {
       return { actionId: action.id, message: '请选择有效的目标场景。' };
@@ -5557,7 +5729,44 @@ function getButtonActionValidationError() {
   return null;
 }
 
-function requestCloseButtonActionEditor() {
+// [DIY动作未完成清理] 进入关卡和弹出弹窗可临时留空供用户选择；离开前由制作器内置窗口确认后才丢弃，避免保存失效引用。
+function discardIncompleteButtonActionsBeforeClose() {
+  const draft = getButtonActionDraft();
+  const incomplete = draft.filter((action) => (
+    (action.type === '进入关卡' && !getButtonActionLevel(action))
+    || (action.type === '弹出弹窗' && !getButtonActionPopup(action))
+  ));
+  if (!incomplete.length) return true;
+  const labels = [...new Set(incomplete.map((action) => action.type))].join('、');
+  pendingIncompleteButtonActionIds = new Set(incomplete.map((action) => action.id));
+  elements.buttonActionIncompleteMessage.textContent = `以下动作尚未填写完成：${labels}。离开后这些动作不会保存。`;
+  if (!elements.buttonActionIncompleteDialog.open) elements.buttonActionIncompleteDialog.showModal();
+  return false;
+}
+
+function closeButtonActionIncompleteDialog() {
+  pendingIncompleteButtonActionIds = null;
+  if (elements.buttonActionIncompleteDialog.open) elements.buttonActionIncompleteDialog.close();
+}
+
+function confirmDiscardIncompleteButtonActions() {
+  const discardedIds = pendingIncompleteButtonActionIds;
+  if (!discardedIds?.size || !buttonActionSession) {
+    closeButtonActionIncompleteDialog();
+    return;
+  }
+  buttonActionSession.draft = getButtonActionDraft().filter((action) => !discardedIds.has(action.id));
+  buttonActionSession.validationError = null;
+  activeButtonActionLevelId = null;
+  activeButtonActionPopupId = null;
+  elements.buttonActionLevelPicker.hidden = true;
+  elements.buttonActionPopupPicker.hidden = true;
+  closeButtonActionIncompleteDialog();
+  requestCloseButtonActionEditor({ skipIncompleteConfirmation: true });
+}
+
+function requestCloseButtonActionEditor({ skipIncompleteConfirmation = false } = {}) {
+  if (!skipIncompleteConfirmation && !discardIncompleteButtonActionsBeforeClose()) return false;
   const error = getButtonActionValidationError();
   if (!error) {
     elements.buttonActionEditorDialog.close();
@@ -5570,7 +5779,7 @@ function requestCloseButtonActionEditor() {
   elements.buttonActionValidationMessage.hidden = false;
   elements.buttonActionValidationMessage.closest('.button-action-body')?.classList.add('has-validation-message');
   renderButtonActionPreview();
-  queueMicrotask(() => elements.buttonActionPreviewList.querySelector('[data-button-action-invalid] [data-button-action-scene], [data-button-action-invalid] [data-open-button-action-level-picker], [data-button-action-invalid] [data-open-button-action-variable-picker], [data-button-action-invalid] [data-button-action-value], [data-button-action-invalid] [data-button-action-bool]')?.focus());
+  queueMicrotask(() => elements.buttonActionPreviewList.querySelector('[data-button-action-invalid] [data-button-action-scene], [data-button-action-invalid] [data-open-button-action-level-picker], [data-button-action-invalid] [data-open-button-action-popup-picker], [data-button-action-invalid] [data-open-button-action-variable-picker], [data-button-action-invalid] [data-button-action-value], [data-button-action-invalid] [data-button-action-bool]')?.focus());
   return false;
 }
 
@@ -5578,46 +5787,106 @@ function openSelectedButtonActionEditor() {
   const node = activeNodeId ? getNode(activeNodeId) : null;
   if (!node || node.type !== '按钮') return;
   const draft = cloneButtonActionValue(Array.isArray(node.buttonActions) ? node.buttonActions : []);
-  // 局部撤回与外部工程历史隔离：窗口打开后只改 draft，关闭时再统一提交。
-  buttonActionSession = {
-    nodeId: node.id,
-    historyBefore: captureProjectHistorySnapshot(),
+  beginActionEditorSession({
+    kind: 'button',
     draft,
+    title: '点击动作',
+    description: '按钮被点击后按顺序执行',
+    historyBefore: captureProjectHistorySnapshot(),
+    nodeId: node.id,
+    allowVariableCreation: true,
+  });
+}
+
+// [DIY新增-弹窗回调动作会话] 复用按钮动作的类型、参数与校验 UI，但只回填弹窗编辑草稿；
+// 外部工程历史必须等到弹窗编辑器整体保存时才写入。
+function openPopupCallbackActionEditor({ slot, actions, onCommit } = {}) {
+  if (typeof onCommit !== 'function' || !slot) return;
+  beginActionEditorSession({
+    kind: 'popup',
+    draft: cloneButtonActionValue(actions),
+    title: '执行动作',
+    description: '弹窗按钮被点击后按顺序执行',
+    historyBefore: captureProjectHistorySnapshot(),
+    onCommit,
+    // [DIY动作变量历史] 弹窗回调可新建真实全局变量；保存成功后先独立写“新增变量”历史，再回填弹窗草稿。
+    allowVariableCreation: true,
+  });
+}
+
+function beginActionEditorSession({ kind = 'button', draft = [], title, description, historyBefore = null, nodeId = null, onCommit = null, allowVariableCreation = true } = {}) {
+  // 局部撤回与外部工程历史隔离：窗口打开后只改草稿，关闭时才交由对应宿主应用。
+  buttonActionSession = {
+    kind,
+    nodeId,
+    historyBefore,
+    // [DIY动作变量历史] 变量是真实全局数据，保存成功即写外部历史；此基线只追踪已提交变量，不能覆盖最终动作历史的原始快照。
+    variableHistoryBefore: historyBefore ? structuredClone(historyBefore) : null,
+    onCommit,
+    allowVariableCreation,
+    draft: cloneButtonActionValue(draft),
     history: [{ draft: cloneButtonActionValue(draft), variables: variableLibrary.getSnapshot() }],
     cursor: 0,
   };
+  elements.buttonActionEditorTitle.textContent = title || '点击动作';
+  elements.buttonActionEditorDescription.textContent = description || '按钮被点击后按顺序执行';
   buttonActionPreviewPage = 1;
   activeButtonActionVariableId = null;
   activeButtonActionLevelId = null;
+  activeButtonActionPopupId = null;
   elements.buttonActionVariablePicker.hidden = true;
   elements.buttonActionLevelPicker.hidden = true;
+  elements.buttonActionPopupPicker.hidden = true;
   closeButtonActionTypeMenu();
   renderButtonActionPreview();
   if (!elements.buttonActionEditorDialog.open) elements.buttonActionEditorDialog.showModal();
 }
 
+// [DIY动作变量历史] 动作草稿未关闭前不写动作历史，但从变量选择器真正新增的全局变量必须立即保留在外部时间线。
+function commitActionSessionVariableHistory(session) {
+  const historyBefore = session?.variableHistoryBefore;
+  if (!historyBefore) return false;
+  const variableOnlySnapshot = captureProjectHistorySnapshot();
+  // 动作草稿尚未写入画布；仍须保留完整 Scenes 快照对象，不能误用动作数组克隆工具而把场景快照变成空数组。
+  variableOnlySnapshot.scenes = structuredClone(historyBefore.scenes);
+  const variablesChanged = JSON.stringify(historyBefore.variables) !== JSON.stringify(variableOnlySnapshot.variables);
+  if (!variablesChanged) return false;
+  const label = describeProjectHistoryAction(historyBefore, variableOnlySnapshot);
+  if (!projectHistory.record(label, variableOnlySnapshot)) return false;
+  // 多次新增变量要各自留下独立记录；下一次仅比较本次提交之后的变量状态。
+  session.variableHistoryBefore = structuredClone(variableOnlySnapshot);
+  pruneCustomAssetHistoryCache();
+  markProjectDirty();
+  renderProjectHistoryList();
+  return true;
+}
+
 function finishButtonActionEditorSession() {
   const session = buttonActionSession;
   if (!session) return;
-  const node = getNode(session.nodeId);
-  // 先单独提交仍保留的变量改动。动作尚未写回节点，因此外部时间线自然保持“新增变量 → 修改按钮动作”。
-  const variableOnlySnapshot = captureProjectHistorySnapshot();
-  variableOnlySnapshot.scenes = cloneButtonActionValue(session.historyBefore.scenes);
-  const variablesChanged = JSON.stringify(session.historyBefore.variables) !== JSON.stringify(variableOnlySnapshot.variables);
-  if (variablesChanged) {
-    const label = describeProjectHistoryAction(session.historyBefore, variableOnlySnapshot);
-    if (projectHistory.record(label, variableOnlySnapshot)) {
-      pruneCustomAssetHistoryCache();
-      markProjectDirty();
-      renderProjectHistoryList();
-    }
+  if (session.kind === 'popup') {
+    commitActionSessionVariableHistory(session);
+    session.onCommit?.(cloneButtonActionValue(session.draft));
+    buttonActionSession = null;
+    activeButtonActionVariableId = null;
+    activeButtonActionLevelId = null;
+    activeButtonActionPopupId = null;
+    elements.buttonActionVariablePicker.hidden = true;
+    elements.buttonActionLevelPicker.hidden = true;
+    elements.buttonActionPopupPicker.hidden = true;
+    return;
   }
+  const node = getNode(session.nodeId);
+  // 动作尚未写回节点，先提交变量可让时间线稳定保持“新增变量 → 修改按钮动作”。
+  commitActionSessionVariableHistory(session);
   if (node?.type === '按钮') node.buttonActions = cloneButtonActionValue(session.draft);
   buttonActionSession = null;
   activeButtonActionVariableId = null;
   activeButtonActionLevelId = null;
+  activeButtonActionPopupId = null;
   elements.buttonActionVariablePicker.hidden = true;
   elements.buttonActionLevelPicker.hidden = true;
+  elements.buttonActionPopupPicker.hidden = true;
   if (node) syncButtonActionSummary(node);
   recordProjectHistoryFromSnapshot(session.historyBefore, { historyLabel: `修改按钮动作 ${node?.name || '未命名'}` });
 }
@@ -5641,11 +5910,15 @@ function renderButtonActionVariablePicker() {
     const heading = document.createElement('div');
     const title = document.createElement('b');
     title.textContent = scope;
-    const create = document.createElement('button');
-    create.type = 'button';
-    create.dataset.createButtonActionVariable = scope;
-    create.textContent = '＋ 新建变量';
-    heading.append(title, create);
+    heading.append(title);
+    // 弹窗编辑必须等整体保存才进入工程历史；因此回调动作只选择已有变量，不在此处提前创建全局变量。
+    if (buttonActionSession?.allowVariableCreation !== false) {
+      const create = document.createElement('button');
+      create.type = 'button';
+      create.dataset.createButtonActionVariable = scope;
+      create.textContent = '＋ 新建变量';
+      heading.append(create);
+    }
     group.append(heading);
     if (!entries.length) {
       const empty = document.createElement('small');
@@ -5743,16 +6016,72 @@ function selectButtonActionLevel(levelId) {
   activeButtonActionLevelId = null;
 }
 
+// [DIY新增-弹窗动作搜索] 复用动作窗口中的浮层结构，列出当前会话已完整保存的弹窗。
+// 弹窗名称与标题都进入搜索索引，用户可以在弹窗较多时快速定位目标。
+function renderButtonActionPopupPicker() {
+  const container = elements.buttonActionPopupPickerList;
+  // 弹窗必须先在左侧“弹窗”页完整保存；动作选择器只负责搜索并引用既有项。
+  const query = String(elements.buttonActionPopupSearch.value ?? '').trim().toLocaleLowerCase();
+  const popups = popupPanelController.getPopups().filter((popup) => {
+    const haystack = `${popup.name} ${popup.title ?? ''}`.toLocaleLowerCase();
+    return !query || haystack.includes(query);
+  });
+  container.replaceChildren();
+  if (!popups.length) {
+    const empty = document.createElement('small');
+    empty.className = 'button-action-level-empty';
+    empty.textContent = query ? '没有匹配的弹窗' : '当前还没有可选择的弹窗';
+    container.append(empty);
+    return;
+  }
+  popups.forEach((popup) => {
+    const option = document.createElement('button');
+    option.type = 'button';
+    option.className = 'button-action-level-option';
+    option.dataset.buttonActionPopupSelect = popup.id;
+    const name = document.createElement('b');
+    name.textContent = popup.name;
+    const title = document.createElement('small');
+    title.textContent = `${popup.mode === 0 ? '单按钮' : '双按钮'} · ${popup.title || '未填写标题'}`;
+    option.append(name, title);
+    container.append(option);
+  });
+}
+
+function openButtonActionPopupPicker(actionId) {
+  if (!getButtonActionSessionAction(actionId)) return;
+  activeButtonActionPopupId = actionId;
+  elements.buttonActionPopupSearch.value = '';
+  renderButtonActionPopupPicker();
+  elements.buttonActionPopupPicker.hidden = false;
+  queueMicrotask(() => elements.buttonActionPopupSearch.focus());
+}
+
+function selectButtonActionPopup(popupId) {
+  const action = getButtonActionSessionAction(activeButtonActionPopupId);
+  const popup = popupPanelController.getPopups().find((entry) => entry.id === popupId);
+  if (!action || !popup) return;
+  action.popupId = popup.id;
+  commitButtonActionDraft();
+  elements.buttonActionPopupPicker.hidden = true;
+  activeButtonActionPopupId = null;
+}
+
 function createButtonActionVariable(scope) {
+  if (buttonActionSession?.allowVariableCreation === false) return;
   const actionId = activeButtonActionVariableId;
   if (!actionId || !variableLibrary.scopes.includes(scope)) return;
   // 新建变量继续沿用变量面板的类型校验；保存后的全局历史会被动作会话事务暂存。
   variablePanelController.openEditor(scope, null, {
     onSaved: (saved) => {
       const entry = Array.isArray(saved) ? saved[0] : saved;
-      if (!entry || !getButtonActionSessionAction(actionId)) return;
-      activeButtonActionVariableId = actionId;
-      selectButtonActionVariable(scope, entry.id);
+      // 先回填动作草稿，再在当前事件完成后提交外部变量历史；避免保存变量时同步重绘历史面板打断动作编辑窗口。
+      if (entry && getButtonActionSessionAction(actionId)) {
+        activeButtonActionVariableId = actionId;
+        selectButtonActionVariable(scope, entry.id);
+      }
+      // 即使用户紧接着删掉设置变量动作，真正创建的变量也必须保留独立历史。
+      queueMicrotask(() => commitActionSessionVariableHistory(buttonActionSession));
     },
   });
 }
@@ -5839,6 +6168,29 @@ function collectLevelDependencyReferences(levelId) {
   return references;
 }
 
+// [DIY弹窗依赖扫描] 弹窗既可能被画布按钮调用，也可能被其他已保存弹窗的回调调用；删除前必须完整列出。
+function collectPopupDependencyReferences(popupId) {
+  const references = [];
+  forEachSceneButtonNode((scene, node) => {
+    (node.buttonActions ?? []).forEach((action) => {
+      if (action?.type === '弹出弹窗' && action.popupId === popupId) {
+        references.push(`场景“${scene.name}”的按钮“${node.name}”：弹出弹窗动作`);
+      }
+    });
+  });
+  popupPanelController.getPopups().forEach((popup) => {
+    if (popup.id === popupId) return;
+    [['single', '单按钮'], ['left', '左按钮'], ['right', '右按钮']].forEach(([slot, label]) => {
+      (popup[slot]?.actions ?? []).forEach((action) => {
+        if (action?.type === '弹出弹窗' && action.popupId === popupId) {
+          references.push(`弹窗“${popup.name}”的${label}：弹出弹窗动作`);
+        }
+      });
+    });
+  });
+  return references;
+}
+
 function removeButtonActionsMatching(predicate, { excludeSceneId = null } = {}) {
   let removedCount = 0;
   forEachSceneButtonNode((scene, node) => {
@@ -5888,6 +6240,19 @@ function removeSceneDependencies(sceneId) {
 
 function removeLevelDependencies(levelId) {
   const removedCount = removeButtonActionsMatching((action) => action?.type === '进入关卡' && action.levelId === levelId);
+  if (removedCount) {
+    renderSceneNodes();
+    selectNode(activeNodeId);
+  }
+  return removedCount;
+}
+
+function removePopupDependencies(popupId) {
+  let removedCount = removeButtonActionsMatching((action) => action?.type === '弹出弹窗' && action.popupId === popupId);
+  removedCount += popupPanelController.removePopupActionDependencies(
+    (action) => action?.type === '弹出弹窗' && action.popupId === popupId,
+    { excludePopupId: popupId },
+  );
   if (removedCount) {
     renderSceneNodes();
     selectNode(activeNodeId);
@@ -5972,6 +6337,17 @@ function prepareLevelDependencyDeletion(level) {
   });
 }
 
+function preparePopupDependencyDeletion(popup) {
+  return prepareDependencyDeletion({
+    kind: 'popup',
+    targetId: popup.id,
+    title: `弹窗“${popup.name}”`,
+    references: collectPopupDependencyReferences(popup.id),
+    cleanup: () => removePopupDependencies(popup.id),
+    execute: () => popupPanelController.deletePopup(popup.id),
+  });
+}
+
 function syncNodeLockToggle(node) {
   const locked = Boolean(node?.locked);
   elements.nodeLockToggle.hidden = !node;
@@ -6049,6 +6425,8 @@ function openSelectedNodeConditionEditor(target = 'visible') {
   if (!node) return;
   if (target === 'disabled' && node.type !== '按钮') return;
   const existing = target === 'disabled' ? getNodeDisabledCondition(node) : getNodeVisibleCondition(node);
+  // [DIY修复-条件体历史] 草稿打开与输入不进历史；只在条件编辑器确认回调真正写入节点时提交。
+  const historyBefore = captureProjectHistorySnapshot();
   conditionEditorController.open({
     expression: existing === 'true' || existing === 'false' ? '' : existing,
     onApply: (expression) => {
@@ -6057,6 +6435,7 @@ function openSelectedNodeConditionEditor(target = 'visible') {
       renderSceneNodes();
       syncVisibleCondition(node);
       syncDisabledCondition(node);
+      recordProjectHistoryFromSnapshot(historyBefore, { historyLabel: `修改${getProjectHistoryNodeSubject(node)}条件 ${node.name}` });
     },
   });
 }
@@ -6859,8 +7238,8 @@ function updateSelectedNodeName() {
   const result = sceneState.renameNode(node.id, attemptedName);
   if (!result.node) {
     elements.nodeName.value = node.name;
-    if (result.error === 'duplicate-name') window.alert(`节点名称“${attemptedName || '未命名'}”已存在，请使用其他名称。`);
-    if (result.error === 'reserved-search-character') window.alert(reservedSearchCharacterMessage);
+    if (result.error === 'duplicate-name') showProjectFileMessage(`节点名称“${attemptedName || '未命名'}”已存在，请使用其他名称。`);
+    if (result.error === 'reserved-search-character') showProjectFileMessage(reservedSearchCharacterMessage);
     return;
   }
   renderSceneNodes();
@@ -6966,6 +7345,11 @@ function attachEvents() {
       activeButtonActionLevelId = null;
       return;
     }
+    if (event.target.closest('#closeButtonActionPopupPicker')) {
+      elements.buttonActionPopupPicker.hidden = true;
+      activeButtonActionPopupId = null;
+      return;
+    }
     if (event.target.closest('#addButtonAction')) {
       const nextHidden = !elements.buttonActionTypeMenu.hidden;
       elements.buttonActionTypeMenu.hidden = nextHidden;
@@ -6982,6 +7366,8 @@ function attachEvents() {
       closeButtonActionTypeMenu();
       // 新增“进入关卡”后立即读取当前会话关卡并打开可搜索选择器，不能留下无参数占位动作。
       if (action.type === '进入关卡') openButtonActionLevelPicker(action.id);
+      // 新增“弹出弹窗”后立即打开弹窗搜索器，可选择已有弹窗或先完整新建一个再自动回填。
+      if (action.type === '弹出弹窗') openButtonActionPopupPicker(action.id);
     }
     const openActionLevelPicker = event.target.closest('[data-open-button-action-level-picker]');
     if (openActionLevelPicker) {
@@ -6991,6 +7377,16 @@ function attachEvents() {
     const selectActionLevel = event.target.closest('[data-button-action-level-select]');
     if (selectActionLevel) {
       selectButtonActionLevel(selectActionLevel.dataset.buttonActionLevelSelect);
+      return;
+    }
+    const openActionPopupPicker = event.target.closest('[data-open-button-action-popup-picker]');
+    if (openActionPopupPicker) {
+      openButtonActionPopupPicker(openActionPopupPicker.dataset.openButtonActionPopupPicker);
+      return;
+    }
+    const selectActionPopup = event.target.closest('[data-button-action-popup-select]');
+    if (selectActionPopup) {
+      selectButtonActionPopup(selectActionPopup.dataset.buttonActionPopupSelect);
       return;
     }
     const openActionVariablePicker = event.target.closest('[data-open-button-action-variable-picker]');
@@ -7032,6 +7428,7 @@ function attachEvents() {
       }
       return;
     }
+    // [DIY停用-动作排序事件] 原上移/下移草稿交换入口已按固定执行顺序要求移除。
     if (event.target.closest('[data-import-button-picker-custom-image]')) {
       elements.customImageInput.value = '';
       elements.customImageInput.click();
@@ -7379,9 +7776,11 @@ function attachEvents() {
       openSelectedNodeConditionEditor('visible');
       return;
     }
+    const historyBefore = captureProjectHistorySnapshot();
     node.visibleCondition = elements.visibleConditionMode.value;
     renderSceneNodes();
     syncVisibleCondition(node);
+    recordProjectHistoryFromSnapshot(historyBefore, { historyLabel: `修改${getProjectHistoryNodeSubject(node)}条件 ${node.name}` });
   });
   elements.openConditionEditor.addEventListener('click', () => openSelectedNodeConditionEditor('visible'));
   elements.disabledConditionMode.addEventListener('change', () => {
@@ -7391,9 +7790,11 @@ function attachEvents() {
       openSelectedNodeConditionEditor('disabled');
       return;
     }
+    const historyBefore = captureProjectHistorySnapshot();
     node.disabledCondition = elements.disabledConditionMode.value;
     renderSceneNodes();
     syncDisabledCondition(node);
+    recordProjectHistoryFromSnapshot(historyBefore, { historyLabel: `修改按钮条件 ${node.name}` });
   });
   elements.openDisabledConditionEditor.addEventListener('click', () => openSelectedNodeConditionEditor('disabled'));
   elements.conditionEditorDialog.addEventListener('close', () => {
@@ -7428,6 +7829,7 @@ function attachEvents() {
   });
   elements.buttonActionVariableSearch.addEventListener('input', renderButtonActionVariablePicker);
   elements.buttonActionLevelSearch.addEventListener('input', renderButtonActionLevelPicker);
+  elements.buttonActionPopupSearch.addEventListener('input', renderButtonActionPopupPicker);
   elements.buttonActionPreviewList.addEventListener('focusout', (event) => {
     const valueInput = event.target.closest('[data-button-action-value]');
     if (!valueInput) return;
@@ -7446,6 +7848,7 @@ function attachEvents() {
     renderButtonActionPreview();
   });
   elements.buttonActionEditorDialog.addEventListener('close', () => {
+    closeButtonActionIncompleteDialog();
     finishButtonActionEditorSession();
     buttonActionPreviewPage = 1;
     closeButtonActionTypeMenu();
@@ -7453,6 +7856,12 @@ function attachEvents() {
   });
   elements.buttonActionEditorDialog.addEventListener('cancel', (event) => {
     if (!requestCloseButtonActionEditor()) event.preventDefault();
+  });
+  elements.cancelButtonActionIncomplete.addEventListener('click', closeButtonActionIncompleteDialog);
+  elements.confirmButtonActionIncomplete.addEventListener('click', confirmDiscardIncompleteButtonActions);
+  elements.buttonActionIncompleteDialog.addEventListener('cancel', (event) => {
+    event.preventDefault();
+    closeButtonActionIncompleteDialog();
   });
   elements.nodeName.addEventListener('change', updateSelectedNodeName);
 
@@ -7799,6 +8208,7 @@ renderCanvasPreferences();
 attachEvents();
 variablePanelController.attachEvents();
 levelPanelController.attachEvents();
+popupPanelController.attachEvents();
 conditionEditorController.attachEvents();
 // [DIY新增-工程历史事件初始化] 在既有编辑事件完成绑定后接入快照观察与快捷键。
 attachProjectHistoryEvents();

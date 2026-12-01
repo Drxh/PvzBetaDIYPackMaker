@@ -113,7 +113,7 @@ DIYPackMaker_Update_v版本_YYYYMMDD-HHMMSS.zip
 以下项目目前只有界面或预留，不能当作完成：
 
 - DLL 打包导出和运行时 JSON 语法仍未实现；顶栏“导出 DLL”不可作为完成能力。
-- 弹窗/MessageBox 编辑、动作转运行时函数、工程 JSON 中的弹窗字段均尚未实现。
+- 弹窗页签已提供本次页面会话内的新增、编辑、删除和回调动作编辑 UI；「弹出弹窗」动作只能搜索并选择左侧页已完整保存的会话弹窗，不能在动作窗口内新建。删除弹窗会先列出画布按钮及其他弹窗回调中的引用，确认后统一移除依赖动作。`MessageBox` 运行时函数、动作转运行时代码、工程 JSON 弹窗字段和刷新后的保留仍未实现。
 - 右键已拦截，但没有右键菜单。
 
 ## 文件职责
@@ -133,6 +133,8 @@ DIYPackMaker_Update_v版本_YYYYMMDD-HHMMSS.zip
 | `src/editor/canvas-preferences.js` | 网格与吸附偏好；不参与未来 Scenes JSON 导出 |
 | `src/editor/control-alignment-snapper.js` | 控件边缘 / 中心线吸附和辅助线信息 |
 | `src/editor/button-component-library.js` / `button-child-*` | 按钮模板、状态贴图、子图层及其预览/几何辅助；场景按钮实例保存独立快照 |
+| `src/editor/action-draft-utils.js` | 按钮与弹窗回调共用的动作草稿默认值、可用性和变量值规范化；不处理 DOM、历史或运行时导出 |
+| `src/editor/popup-library.js` / `popup-panel-controller.js` | 弹窗会话草稿、名称/长度校验及左侧页签/编辑器；只在完整保存后写入当前会话历史，不写入工程 JSON |
 | `src/editor/level-panel-controller.js` | 左侧关卡页、临时关卡列表、胜利后设置变量；当前未进入工程导出语法 |
 | `src/editor/project-file-controller.js` | 工程文件格式、完整校验、资源序列化与原子恢复事务 |
 | `src/editor/variable-library.js` / `variable-panel-controller.js` | Save / Data / Config 变量模型与左侧面板编辑流程 |

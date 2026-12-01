@@ -46,6 +46,15 @@ test('真实变量库新增变量后可撤回和重做', () => {
   assert.equal(variables.list('Save')[0].value, '123');
 });
 
+test('变量名称在单个与批量保存时都会清理首尾空格', () => {
+  const variables = api.createVariableLibrary();
+  const single = variables.save('Save', { name: '  score  ', type: 'int', value: '1' });
+  assert.equal(single.entry?.name, 'score');
+  const batch = variables.saveBatch('Data', { name: '  reward  ', type: 'int', value: '0', count: 2 });
+  assert.equal(batch.entries.map((entry) => entry.name).join(','), 'reward_1,reward_2');
+  assert.equal(variables.save('Save', { name: '   ', type: 'int', value: '0' }).error, 'empty-name');
+});
+
 test('真实场景节点新增、图层文件夹和选中状态可完整恢复', () => {
   const { manager, history } = createFixture();
   const active = manager.getActiveScene();

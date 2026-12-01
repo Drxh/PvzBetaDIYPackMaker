@@ -10,13 +10,13 @@
     <!-- <link rel="stylesheet" href="styles.css?v=20261123-172200" /> -->
     <!-- <link rel="stylesheet" href="styles.css?v=20261123-172200" /> -->
   <!-- [DIY新增-图层拖放与文件夹样式] 当前样式包含图层拖放反馈和文件夹操作控件。 -->
-  <link rel="stylesheet" href="styles.css?v=20261129-200400" />
+  <link rel="stylesheet" href="styles.css?v=20261130-8" />
   </head>
   <body>
     <main class="app-shell">
       <header class="topbar">
         <div class="brand"><span class="brand-mark">β</span><span>DIY Pack Maker</span><small>Scenes 编辑器</small></div>
-        <div class="project-name"><span class="status-dot" id="resourceStatusDot"></span><span id="projectDisplayName">未命名 DIY 包</span><span class="divider"></span><span id="projectSaveStatus">未保存</span><span class="divider"></span><span id="resourceStatus">正在检查本地资源…</span></div>
+        <div class="project-name"><span class="status-dot" id="resourceStatusDot"></span><button class="project-display-name" id="projectDisplayName" type="button" title="修改工程名称">未命名 DIY 包</button><span class="divider"></span><span id="projectSaveStatus">未保存</span><span class="divider"></span><span id="resourceStatus">正在检查本地资源…</span></div>
         <div class="top-actions">
           <button class="toolbar-button" id="newProject" type="button">新建工程</button>
           <button class="toolbar-button" id="saveProject" type="button">保存工程</button>
@@ -30,11 +30,12 @@
 
       <section class="workspace">
         <aside class="asset-panel">
-          <!-- 控件、变量与关卡为左侧同级页面；关卡当前只预留入口，不擅自定义关卡数据格式。 -->
+          <!-- 控件、变量、关卡与弹窗为左侧同级页面；弹窗仅管理本次会话 UI，不提前定义运行时格式。 -->
           <div class="panel-heading panel-tabs" aria-label="左侧内容切换">
             <button class="panel-tab is-active" type="button" data-left-panel-tab="controls">控件</button>
             <button class="panel-tab" type="button" data-left-panel-tab="variables">变量</button>
             <button class="panel-tab" type="button" data-left-panel-tab="levels">关卡</button>
+            <button class="panel-tab" type="button" data-left-panel-tab="popups">弹窗</button>
           </div>
           <label class="search" id="assetSearchBox"><span>⌕</span><input id="assetSearch" type="search" placeholder="筛选控件（支持拼音；&quot;名称&quot; 精确匹配）" autocomplete="off" /></label>
           <div class="asset-section-title" id="assetSectionTitle">控件目录</div>
@@ -45,6 +46,13 @@
             <button class="level-create-entry" id="createLevelEntry" type="button">＋ 新增关卡</button>
             <div class="level-list" id="levelList" aria-live="polite"></div>
             <p class="level-panel-empty" id="levelPanelEmpty">创建的关卡会显示在这里</p>
+          </section>
+          <!-- [DIY新增-弹窗页签] 本阶段只保存浏览器会话和 Ctrl+Z 历史；不得将此处数据写入工程 JSON 或 DLL 导出。 -->
+          <section class="popup-panel" id="popupPanel" hidden aria-label="弹窗">
+            <div class="asset-section-title">弹窗</div>
+            <button class="popup-create-entry" id="createPopupEntry" type="button">＋ 新增弹窗</button>
+            <div class="popup-list" id="popupList" aria-live="polite"></div>
+            <p class="popup-panel-empty" id="popupPanelEmpty">创建的弹窗会显示在这里</p>
           </section>
           <section class="resource-binding" id="resourceBinding" aria-live="polite"><b>本地资源</b><small id="resourceBindingDetail">检查 resources.xml 与 images…</small><button id="recheckResources" type="button">重新检查</button></section>
         </aside>
@@ -104,7 +112,6 @@
                   <small>控件对齐时显示辅助线与目标高亮。</small>
                 </div>
               </details>
-              <button type="button">100%</button>
             </div>
           </div>
           <div class="canvas-stage">
@@ -202,7 +209,7 @@
         </section>
         <footer class="level-create-footer">
           <button id="cancelLevelEdit" type="button">取消</button>
-          <button class="primary" id="confirmLevelReplacement" type="button" disabled>替换文件</button>
+          <button class="primary" id="confirmLevelReplacement" type="button">保存</button>
         </footer>
       </section>
     </dialog>
@@ -267,7 +274,7 @@
     <dialog class="button-action-dialog" id="buttonActionEditorDialog" aria-labelledby="buttonActionEditorTitle">
       <section class="button-action-shell">
         <header>
-          <div><h2 id="buttonActionEditorTitle">点击动作</h2><p>按钮被点击后按顺序执行</p></div>
+          <div><h2 id="buttonActionEditorTitle">点击动作</h2><p id="buttonActionEditorDescription">按钮被点击后按顺序执行</p></div>
           <div class="button-action-header-tools">
             <div class="button-action-add-wrap">
               <button id="addButtonAction" class="button-action-add" type="button" aria-expanded="false">＋ 新增动作</button>
@@ -275,7 +282,7 @@
                 <button type="button" data-button-action-type="设置场景">设置场景</button>
                 <button type="button" data-button-action-type="设置默认场景">设置默认场景</button>
                 <button type="button" data-button-action-type="设置变量">设置变量</button>
-                <button type="button" data-button-action-type="弹出信息">弹出信息</button>
+                <button type="button" data-button-action-type="弹出弹窗">弹出弹窗</button>
                 <button type="button" data-button-action-type="进入关卡">进入关卡</button>
               </div>
             </div>
@@ -301,8 +308,62 @@
             <input id="buttonActionLevelSearch" class="button-action-level-search" type="search" autocomplete="off" placeholder="搜索关卡名称或文件名" aria-label="搜索关卡" />
             <div id="buttonActionLevelPickerList" class="button-action-level-list"></div>
           </section>
+          <!-- [DIY新增-弹窗动作选择器] 与变量、关卡选择器同级；动作只能引用左侧弹窗页已完整保存的弹窗。 -->
+          <section class="button-action-variable-picker button-action-popup-picker" id="buttonActionPopupPicker" hidden aria-label="选择弹窗">
+            <header><b>选择弹窗</b><button id="closeButtonActionPopupPicker" type="button" aria-label="关闭弹窗选择">×</button></header>
+            <input id="buttonActionPopupSearch" class="button-action-popup-search" type="search" autocomplete="off" placeholder="搜索弹窗名称或标题" aria-label="搜索弹窗" />
+            <div id="buttonActionPopupPickerList" class="button-action-popup-list"></div>
+          </section>
         </div>
         <footer><button type="button" data-close-button-action-editor>关闭</button></footer>
+      </section>
+    </dialog>
+    <!-- [DIY动作未完成确认] 使用制作器自身窗口确认丢弃未填参数的动作，不能依赖可能被浏览器拦截的原生 confirm。 -->
+    <dialog class="project-file-dialog button-action-incomplete-dialog" id="buttonActionIncompleteDialog" aria-labelledby="buttonActionIncompleteTitle">
+      <section class="project-file-shell">
+        <header><div><h2 id="buttonActionIncompleteTitle">未完成动作</h2><p id="buttonActionIncompleteMessage">离开后未完成动作不会保存。</p></div></header>
+        <footer><button id="cancelButtonActionIncomplete" type="button">继续编辑</button><button id="confirmButtonActionIncomplete" class="danger" type="button">不保存并关闭</button></footer>
+      </section>
+    </dialog>
+    <!-- [DIY新增-弹窗编辑器] 仅收集 MessageBox 所需的界面数据；本阶段不决定单按钮参数映射，也不生成函数。 -->
+    <dialog class="popup-editor-dialog" id="popupEditorDialog" aria-labelledby="popupEditorTitle">
+      <section class="popup-editor-shell">
+        <header>
+          <div><h2 id="popupEditorTitle">新增弹窗</h2><p>配置弹窗内容与按钮回调动作</p></div>
+          <button class="button-component-close" type="button" data-close-popup-editor aria-label="关闭弹窗编辑器">×</button>
+        </header>
+        <div class="popup-editor-body">
+          <p class="popup-editor-error" id="popupEditorError" role="alert" hidden></p>
+          <div class="popup-editor-top-fields">
+            <label>弹窗名称<input id="popupName" data-popup-field="name" type="text" maxlength="80" autocomplete="off" placeholder="项目内唯一名称" /></label>
+            <label>弹窗标题 <small id="popupTitleCount">0 / 6 个中文字符</small><input id="popupTitle" data-popup-field="title" type="text" maxlength="48" autocomplete="off" placeholder="最多 6 个中文字符等效长度" /></label>
+          </div>
+          <label class="popup-text-field">正文字符串<textarea id="popupText" rows="5" placeholder="可输入多行正文"></textarea></label>
+          <!-- [DIY停用-弹窗模式单选] 单选项含内部编号，视觉冗余；保留原结构说明，当前改为一个模式切换按钮。 -->
+          <!-- <fieldset class="popup-mode-field"><legend>按钮模式</legend><label><input id="popupModeSingle" type="radio" name="popupMode" value="0" checked /> 单按钮</label><label><input id="popupModeDouble" type="radio" name="popupMode" value="1" /> 双按钮</label></fieldset> -->
+          <!-- [DIY停用-弹窗模式切换按钮] 点击式模式切换不够直观，改为下拉框；保留旧结构供后续 AI 对照。 -->
+          <!-- <div class="popup-mode-switch"><span>按钮模式</span><button id="togglePopupMode" type="button" aria-pressed="false">单按钮</button></div> -->
+          <!-- [DIY新增-弹窗模式下拉] 下拉框明确表示当前模式；编辑时可切换查看，完整保存时会清空非当前模式。 -->
+          <label class="popup-mode-switch">按钮模式<select id="popupModeSelect" data-popup-field="mode"><option value="0">单按钮</option><option value="1">双按钮</option></select></label>
+          <section class="popup-button-config" id="popupSingleConfig" data-popup-config="single">
+            <div class="popup-button-config-heading"><b>单按钮配置</b><small>保存双按钮模式时会清空此处内容</small></div>
+            <label>按钮文字 <small id="popupSingleLabelCount">0 / 6 个中文字符</small><input id="popupSingleLabel" data-popup-field="singleLabel" type="text" maxlength="48" autocomplete="off" placeholder="最多 6 个中文字符等效长度" /></label>
+            <div class="popup-actions-row"><div class="popup-action-preview"><span data-popup-action-summary="single" class="popup-action-summary is-empty">暂无动作</span></div><button type="button" data-edit-popup-actions="single">编辑执行动作</button></div>
+          </section>
+          <section class="popup-double-config" id="popupDoubleConfig" data-popup-config="double" hidden>
+            <article class="popup-button-config">
+              <div class="popup-button-config-heading"><b>左按钮</b><small>独立保存动作</small></div>
+              <label>左按钮文字 <small id="popupLeftLabelCount">0 / 6 个中文字符</small><input id="popupLeftLabel" data-popup-field="leftLabel" type="text" maxlength="48" autocomplete="off" placeholder="最多 6 个中文字符等效长度" /></label>
+              <div class="popup-actions-row"><div class="popup-action-preview"><span data-popup-action-summary="left" class="popup-action-summary is-empty">暂无动作</span></div><button type="button" data-edit-popup-actions="left">编辑执行动作</button></div>
+            </article>
+            <article class="popup-button-config">
+              <div class="popup-button-config-heading"><b>右按钮</b><small>独立保存动作</small></div>
+              <label>右按钮文字 <small id="popupRightLabelCount">0 / 6 个中文字符</small><input id="popupRightLabel" data-popup-field="rightLabel" type="text" maxlength="48" autocomplete="off" placeholder="最多 6 个中文字符等效长度" /></label>
+              <div class="popup-actions-row"><div class="popup-action-preview"><span data-popup-action-summary="right" class="popup-action-summary is-empty">暂无动作</span></div><button type="button" data-edit-popup-actions="right">编辑执行动作</button></div>
+            </article>
+          </section>
+        </div>
+        <footer><button type="button" data-close-popup-editor>取消</button><button class="primary" id="savePopupEditor" type="button">新增弹窗</button></footer>
       </section>
     </dialog>
     <!-- [DIY停用-按钮编辑器旧版占位] 保留第一阶段蓝色占位弹窗源码，当前由下方正式参数布局替代。 -->
@@ -879,6 +940,15 @@
         <footer><button class="primary" id="confirmProjectFileMessage" type="button">知道了</button></footer>
       </section>
     </dialog>
+    <!-- [DIY新增-工程名称编辑] 工程名属于可撤回的编辑数据；取消或校验失败不得改动当前工程。 -->
+    <dialog class="project-file-dialog" id="projectNameDialog" aria-labelledby="projectNameDialogTitle">
+      <section class="project-file-shell">
+        <header><div><h2 id="projectNameDialogTitle">修改工程名称</h2><p>最多 10 个中文字符等效长度</p></div><button id="closeProjectName" type="button" aria-label="关闭">×</button></header>
+        <label>工程名称<input id="projectNameInput" type="text" maxlength="20" autocomplete="off" /></label>
+        <p id="projectNameMessage" class="project-name-message" hidden></p>
+        <footer><button id="cancelProjectName" type="button">取消</button><button class="primary" id="saveProjectName" type="button">保存</button></footer>
+      </section>
+    </dialog>
     <dialog class="project-file-dialog" id="projectFontMissingDialog" aria-labelledby="projectFontMissingTitle">
       <section class="project-file-shell project-font-missing-shell">
         <header><div><h2 id="projectFontMissingTitle">缺少字体</h2><p>工程尚未替换；请补齐字体或选择系统替代字体</p></div><button id="closeProjectFontMissing" type="button" aria-label="取消读取">×</button></header>
@@ -954,6 +1024,10 @@
     <script src="src/editor/variable-panel-controller.js?v=20261124-033100"></script>
     <!-- [DIY新增-关卡面板] 目录拖入检测和关卡临时列表独立管理，不写入工程 JSON。 -->
     <script src="src/editor/level-panel-controller.js?v=20261126-141900"></script>
+    <!-- [DIY新增-弹窗 UI 会话] 独立保存弹窗草稿；本阶段不接入工程文件或运行时 MessageBox。 -->
+    <script src="src/editor/action-draft-utils.js?v=20261130-8"></script>
+    <script src="src/editor/popup-library.js?v=20261130-8"></script>
+    <script src="src/editor/popup-panel-controller.js?v=20261130-8"></script>
     <script src="src/editor/font-component-library.js?v=20261124-005640"></script>
   <script src="src/editor/project-font-resolver.js?v=20261129-182400"></script>
     <script src="src/editor/text-component-preview.js?v=20261112-4"></script>
@@ -972,6 +1046,6 @@
   <script src="src/editor/project-history-state.js?v=20261124-030300"></script>
   <!-- [DIY工程文件] 仅保存浏览器制作器工程，不定义 DLL 或运行时 JSON。 -->
   <script src="src/editor/project-file-controller.js?v=20261128-120000"></script>
-  <script src="app.js?v=20261129-213642"></script>
+  <script src="app.js?v=20261130-8"></script>
   </body>
 </html>

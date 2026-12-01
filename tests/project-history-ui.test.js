@@ -42,6 +42,7 @@ test('条件校验器必须早于条件编辑器加载，历史恢复刷新条�
 });
 
 test('工程快照覆盖场景、变量、按钮、文字、形状贴图与会话关卡状态', () => {
+  assert.match(app, /projectMeta: \{ name: currentProjectName \}/);
   assert.match(app, /scenes: sceneManager\.getSnapshot\(\)/);
   assert.match(app, /variables: variableLibrary\.getSnapshot\(\)/);
   assert.match(app, /buttonComponents: buttonComponentLibrary\.getSnapshot\(\)/);
@@ -62,6 +63,14 @@ test('恢复快照后重新获取 Scene 引用并刷新画布、图层、属性�
   assert.match(app, /projectHistoryResourceRefresh\.refresh\(/);
   assert.match(app, /conditionEditorController\.renderVariableReferences\(\)/);
   assert.match(app, /conditionEditorController\.renderAutocomplete\(\)/);
+});
+
+test('历史恢复必须保留用户当前左侧页签，不能从变量、关卡或弹窗跳回控件', () => {
+  assert.match(app, /const leftPanelViewState = variablePanelController\.getViewState\?\.\(\)/);
+  assert.match(app, /variablePanelController\.restoreViewState\?\.\(leftPanelViewState\)/);
+  assert.match(variablePanel, /function getViewState\(\)/);
+  assert.match(variablePanel, /function restoreViewState\(state\)/);
+  assert.match(variablePanel, /\['controls', 'variables', 'levels', 'popups'\]\.includes\(panel\)/);
 });
 
 test('历史恢复不会无条件调用原生贴图目录渲染', () => {
@@ -110,6 +119,24 @@ test('真实的关卡与自定义贴图快照变化拥有明确历史名称，�
   assert.match(app, /return `删除贴图 \$\{getCustomAssetName\(removedId\)\}`/);
   assert.match(app, /if \(JSON\.stringify\(before\.levels\?\.levels\) !== JSON\.stringify\(after\.levels\?\.levels\)\)/);
   assert.match(app, /return `修改关卡胜利变量 \$\{changed\.name\}`/);
+});
+
+test('工程名称作为可撤回会话数据保存，工程文件仍只以 meta.name 保存名称', () => {
+  const projectFile = read('src/editor/project-file-controller.js');
+  assert.match(app, /function openProjectNameDialog\(\)/);
+  assert.match(app, /function saveProjectName\(\)/);
+  assert.match(app, /getProjectNameLength\(value\) > 20/);
+  assert.match(app, /historyLabel: `修改工程名称 \$\{nextName\}`/);
+  assert.match(app, /if \(nextName === currentProjectName\)/);
+  assert.match(app, /elements\.projectDisplayName\.addEventListener\('click', openProjectNameDialog\)/);
+  assert.match(projectFile, /'projectMeta'/);
+  assert.doesNotMatch(projectFile, /JSON\.stringify\(snapshot\.projectMeta/);
+});
+
+test('条件体只在确认写回后进入历史，历史恢复保持当前左侧页签', () => {
+  assert.match(app, /function openSelectedNodeConditionEditor[\s\S]*?const historyBefore = captureProjectHistorySnapshot\(\)[\s\S]*?onApply:[\s\S]*?recordProjectHistoryFromSnapshot\(historyBefore/);
+  assert.match(app, /visibleConditionMode\.addEventListener\('change',[\s\S]*?recordProjectHistoryFromSnapshot\(historyBefore/);
+  assert.match(app, /disabledConditionMode\.addEventListener\('change',[\s\S]*?recordProjectHistoryFromSnapshot\(historyBefore/);
 });
 
 test('连续拖动、连续输入由独立事件控制器在结束时统一提交', () => {

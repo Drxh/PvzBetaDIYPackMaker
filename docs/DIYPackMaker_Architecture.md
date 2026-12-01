@@ -10,7 +10,7 @@
 | `styles.css` | 深浅主题、三栏布局、弹窗、画布和状态样式 | 用颜色替代业务状态判断 |
 | `app.js` | 模块装配、跨模块 UI 协调、画布渲染、事件路由 | 新的独立模型或文件格式逻辑 |
 
-`app.js` 中现有的按钮动作编辑器同时承担按钮专用会话、动作参数控件和工程历史事务。后续要让弹窗回调复用动作编辑时，应优先抽取最小的“动作草稿与参数渲染”模块；不得复制按钮编辑器后各自维护一套动作类型、校验或变量/场景/关卡选择逻辑。
+`app.js` 中的动作编辑窗口负责参数控件、选择器和历史事务；`action-draft-utils.js` 只抽取无 DOM 的动作默认值、可用性和变量值规范化。弹窗回调通过同一编辑窗口打开独立草稿，必须由弹窗完整保存后才写入历史，不能复制两套动作类型、校验或变量/场景/关卡选择逻辑。「弹出弹窗」选择器只从会话弹窗库按名称/标题筛选已完整保存的弹窗，绝不在动作窗口中新建弹窗。动作中真正新建的变量保持独立工程历史；关闭动作窗口前会先写入“新增变量”，随后才写宿主的动作/弹窗修改历史。
 
 ## 编辑器状态
 
@@ -21,8 +21,10 @@
 | `src/editor` | `layer-tree-state.js` | 图层/文件夹树和画布扁平绘制顺序 |
 | `src/editor` | `variable-library.js`、`variable-panel-controller.js` | Save / Data / Config 模型和变量面板 |
 | `src/editor` | `button-component-library.js`、`button-child-*` | 按钮模板与按钮内部图层 |
+| `src/editor` | `action-draft-utils.js` | 按钮与弹窗回调共用的纯动作草稿工具，不触碰 DOM、工程历史或运行时 |
 | `src/editor` | `font-component-library.js`、`text-component-preview.js` | 文字控件数据和预览 |
 | `src/editor` | `level-panel-controller.js` | 当前会话的关卡与胜利后变量设置 |
+| `src/editor` | `popup-library.js`、`popup-panel-controller.js` | 弹窗 UI 会话数据、名称/长度校验和左侧列表；不生成 `MessageBox`，不接入工程文件 |
 
 ## 工程文件与历史
 
@@ -34,7 +36,7 @@
 | `project-history-resource-refresh.js` | 历史导航中的资源面板差异刷新，保护原生资源 DOM |
 | `project-font-resolver.js` | 工程读取后的字体缺失检查与系统/自定义字体解析 |
 
-工程文件必须排除历史记录、DOM 状态、`FileSystemHandle`、Blob/Object URL 和本地原生资源绑定。任何新增功能先判断：它是否属于工程内容；若是，再在后续需求明确后接入快照与工程文件；若否，不得写入它们。
+工程文件必须排除历史记录、DOM 状态、`FileSystemHandle`、Blob/Object URL 和本地原生资源绑定。弹窗目前是会话 UI：完整保存后会进入当前会话历史快照，但**不得**加入 `project-file-controller.js` 或 `.pvzdiyproject.json`，直到后续需求明确授权其工程格式和运行时语义。任何新增功能先判断：它是否属于工程内容；若是，再在后续需求明确后接入快照与工程文件；若否，不得写入它们。
 
 ## 资源与浏览器边界
 

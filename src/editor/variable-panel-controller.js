@@ -10,6 +10,7 @@
     captureHistory,
     onMutation,
     beforeDeleteVariable,
+    popupPanelController,
   }) {
     let activePanel = 'controls';
     let activeVariableScope = null;
@@ -22,14 +23,38 @@
         tab.classList.toggle('is-active', tab.dataset.leftPanelTab === activePanel);
       });
       const isLevelsPanel = activePanel === 'levels';
-      // [DIY预留-关卡页签] 关卡暂时只是创建入口；切换时隐藏资源 UI，防止控件内容残留在关卡页内。
-      elements.assetSearchBox.hidden = isLevelsPanel;
-      elements.assetSectionTitle.hidden = isLevelsPanel;
-      elements.assetList.hidden = isLevelsPanel;
+      const isPopupsPanel = activePanel === 'popups';
+      const isDedicatedPanel = isLevelsPanel || isPopupsPanel;
+      // [DIY新增-左侧专用页签] 关卡与弹窗各自拥有完整列表，切换时必须隐藏资源搜索和目录，避免内容叠在一起。
+      elements.assetSearchBox.hidden = isDedicatedPanel;
+      elements.assetSectionTitle.hidden = isDedicatedPanel;
+      elements.assetList.hidden = isDedicatedPanel;
       elements.levelPanel.hidden = !isLevelsPanel;
-      elements.assetSearch.placeholder = activePanel === 'variables'
-        ? '筛选变量（支持拼音首字母）'
-        : '筛选控件（支持拼音；"名称" 精确匹配）';
+      elements.popupPanel.hidden = !isPopupsPanel;
+      const searchPlaceholders = {
+        controls: '筛选控件（支持拼音；"名称" 精确匹配）',
+        variables: '筛选变量（支持拼音首字母）',
+        levels: '筛选关卡',
+        popups: '筛选弹窗',
+      };
+      elements.assetSearch.placeholder = searchPlaceholders[activePanel] ?? searchPlaceholders.controls;
+    }
+
+    // [DIY修复-历史恢复左栏状态] 历史快照只描述工程数据，不能借恢复流程改写用户正在浏览的左侧页签。
+    function getViewState() {
+      return Object.freeze({ activePanel });
+    }
+
+    // [DIY修复-历史恢复左栏状态] 恢复可见性和页签高亮时不调用各页签的打开函数，
+    // 避免清空搜索、跳回资源根目录或把变量页误切回“控件”。
+    function restoreViewState(state) {
+      const panel = state?.activePanel;
+      if (!['controls', 'variables', 'levels', 'popups'].includes(panel)) return false;
+      activePanel = panel;
+      syncTabs();
+      if (activePanel === 'variables') renderVariableScopes();
+      else if (activePanel === 'popups') popupPanelController?.refresh?.();
+      return true;
     }
 
     function renderTitle() {
@@ -64,6 +89,15 @@
       clearSearch();
       setResourceBindingVisibility(false);
       syncTabs();
+    }
+
+    function showPopupsPanel() {
+      activePanel = 'popups';
+      activeVariableScope = null;
+      clearSearch();
+      setResourceBindingVisibility(false);
+      syncTabs();
+      popupPanelController?.refresh?.();
     }
 
     function renderVariableScopes() {
@@ -303,6 +337,7 @@
       if (leftPanelTab) {
         if (leftPanelTab.dataset.leftPanelTab === 'variables') showVariablesPanel();
         else if (leftPanelTab.dataset.leftPanelTab === 'levels') showLevelsPanel();
+        else if (leftPanelTab.dataset.leftPanelTab === 'popups') showPopupsPanel();
         else showControlsPanel();
       }
       const addVariable = event.target.closest('[data-add-variable]');
@@ -325,7 +360,7 @@
     }
 
     function handleSearch() {
-      if (activePanel === 'levels') return true;
+      if (activePanel === 'levels' || activePanel === 'popups') return true;
       if (activePanel !== 'variables') return false;
       renderVariableScopes();
       return true;
@@ -349,11 +384,17 @@
         renderVariableScopes();
         return true;
       }
+      if (activePanel === 'popups') {
+        popupPanelController?.refresh?.();
+        return true;
+      }
       return false;
     }
 
     return Object.freeze({
       syncTabs,
+      getViewState,
+      restoreViewState,
       refresh,
       showControlsPanel,
       showLevelsPanel,

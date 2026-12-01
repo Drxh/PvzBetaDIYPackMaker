@@ -20,7 +20,8 @@
     if (!value || typeof value !== 'object') return value;
     const copy = {};
     Object.entries(value).forEach(([key, entry]) => {
-      if (['objectUrl', 'previewUrl', 'framePreviewUrl', 'file', 'ownsObjectUrl'].includes(key)) return;
+      // projectMeta 仅供浏览器内 Ctrl+Z 标识工程名称；工程 JSON 的名称仍唯一写在 meta.name。
+      if (['objectUrl', 'previewUrl', 'framePreviewUrl', 'file', 'ownsObjectUrl', 'projectMeta'].includes(key)) return;
       copy[key] = removeTransientResourceFields(entry);
     });
     return copy;
