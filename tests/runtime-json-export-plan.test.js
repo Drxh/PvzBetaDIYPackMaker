@@ -136,3 +136,50 @@ test('原生 DDImage 只导出地址与资源组，不会被烘焙为 PNG', () =
   assert.equal(JSON.stringify(plan.runtimeJson.NativeResourceGroups), JSON.stringify(['DelayLoad_Almanac', 'DelayLoad_Zombiquarium']));
   assert.equal(plan.resources.some((entry) => entry.nodeId === 'button:node' && entry.kind === 'image'), false);
 });
+
+test('强制烘焙贴图会把缩放的原生 DDImage 转为最终尺寸 PNG，并归一运行时缩放', () => {
+  const api = loadExporter();
+  const value = snapshot();
+  const imageNode = value.scenes.scenes[0].nodes[0];
+  imageNode.ddImage = { source: 'native', resourceId: 'IMAGE_TEST' };
+  imageNode.width = 40;
+  imageNode.height = 20;
+  imageNode.scaleX = 1.5;
+  imageNode.scaleY = .5;
+  const plan = createPlan(api, value, {
+    forceBakeNativeImages: true,
+    resolveNativeAddress: (id) => id === 'IMAGE_TEST' ? '0x006A73FC' : null,
+  });
+  const node = plan.runtimeJson.Scenes.Page01['shape:node'].image;
+  const task = plan.resources.find((entry) => entry.nodeId === 'shape:node');
+  assert.match(node[1], /^Image\(30000\)$/);
+  assert.equal(JSON.stringify(node[4]), JSON.stringify([1, 1]));
+  assert.equal(JSON.stringify([task.width, task.height, task.bakeScaleX, task.bakeScaleY]), JSON.stringify([40, 20, 1.5, .5]));
+  assert.equal(plan.runtimeJson.NativeResourceGroups.includes('DelayLoad_Almanac'), false);
+});
+
+test('缩放的自定义贴图与按钮子贴图均把比例烘焙进 PNG，原生子贴图会自动要求强制烘焙', () => {
+  const api = loadExporter();
+  const value = snapshot();
+  value.scenes.scenes[0].nodes[0] = {
+    id: 'custom:image', type: '图片', visibleCondition: 'true', x: 0, y: 0, width: 24, height: 16, scaleX: 2, scaleY: 1.25,
+    ddImage: { source: 'custom', resourceId: 'custom:one' },
+  };
+  const button = value.scenes.scenes[0].nodes[2];
+  button.width = 180;
+  button.height = 60;
+  button.buttonComponent.baseWidth = 90;
+  button.buttonComponent.baseHeight = 30;
+  button.buttonComponent.children = [
+    { id: 'custom-child', type: '贴图', x: 1, y: 2, width: 10, height: 12, scaleX: 1.5, scaleY: 1, image: { source: 'custom', resourceId: 'custom:two' } },
+    { id: 'native-child', type: '贴图', x: 3, y: 4, width: 10, height: 12, scaleX: 1, scaleY: 1, image: { source: 'native', resourceId: 'IMAGE_TEST' } },
+  ];
+  assert.equal(api.shouldForceBakeNativeImages(value, { resolveNativeAddress: (id) => id === 'IMAGE_TEST' ? '0x006A73FC' : null }), true);
+  const plan = createPlan(api, value);
+  const customNode = plan.runtimeJson.Scenes.Page01['custom:image'].image;
+  const customChild = plan.runtimeJson.Scenes.Page01['button:node__custom-child'].image;
+  assert.equal(JSON.stringify(customNode[4]), JSON.stringify([1, 1]));
+  assert.equal(JSON.stringify(customChild[4]), JSON.stringify([1, 1]));
+  assert.equal(JSON.stringify(plan.resources.find((entry) => entry.nodeId === 'custom:image').bakeScaleX), JSON.stringify(2));
+  assert.equal(JSON.stringify(plan.resources.find((entry) => entry.childId === 'custom-child').bakeScaleX), JSON.stringify(3));
+});

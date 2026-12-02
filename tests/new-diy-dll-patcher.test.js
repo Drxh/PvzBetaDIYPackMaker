@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
+const zlib = require('node:zlib');
 
 function loadPatcher() {
   const context = { window: {}, Uint8Array, TextEncoder, TextDecoder, Array, Math, Error, Object, String, RegExp, Set };
@@ -17,6 +18,21 @@ function readUntilNul(bytes) {
   const end = bytes.indexOf(0);
   return new TextDecoder().decode(end < 0 ? bytes : bytes.subarray(0, end));
 }
+
+test('NewDIYDLL 将原生资源组登记视为可选能力，内嵌模板与构建产物保持一致', () => {
+  const root = path.resolve(__dirname, '..');
+  const nativeSource = fs.readFileSync(path.join(root, '../NewDIYDLL/src/new_diy_dll.cpp'), 'utf8');
+  const embeddedSource = fs.readFileSync(path.join(root, 'src/editor/new-diy-dll-template.js'), 'utf8');
+  const builtTemplate = fs.readFileSync(path.join(root, '../NewDIYDLL/bin/NewDIYDLL.dll'));
+  assert.match(nativeSource, /if \(g_registerNativeResourceGroup == nullptr\) return true;/);
+  assert.doesNotMatch(nativeSource, /g_registerSceneImageProvider != nullptr && g_registerNativeResourceGroup != nullptr/);
+  // 仅提取内嵌 DLL 的 Base64 数组；最后一个分段可能短于 32 个字符，不能遗漏。
+  const base64Block = embeddedSource.match(/const GZIP_BASE64 = \[([\s\S]*?)\]\.join/);
+  assert.ok(base64Block, '未找到内嵌 DLL 的 GZIP_BASE64 数组');
+  const compressed = [...base64Block[1].matchAll(/"([A-Za-z0-9+/=]+)"/g)].map((match) => match[1]).join('');
+  assert.ok(compressed.length > 0, '内嵌模板必须包含 gzip Base64');
+  assert.deepEqual(zlib.gunzipSync(Buffer.from(compressed, 'base64')), builtTemplate);
+});
 
 test('NewDIYDLL 写入 JSON 与 Image(ID) 贴图包后仍可由资源目录定位', () => {
   const api = loadPatcher();

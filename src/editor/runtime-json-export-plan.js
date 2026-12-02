@@ -52,12 +52,62 @@
     return entry ? `${scope}.${entry.name}` : null;
   }
 
+  function isNativeAddress(value) {
+    return /^0x[0-9a-f]+$/iu.test(String(value ?? ''));
+  }
+
+  // [DIY导出-原生贴图识别] 原生 DDImage 可能是地址、资源名或历史中的 native 对象；
+  // 这里统一解析，供“强制烘焙贴图”的自动判定与实际导出共用，避免两套规则漂移。
+  function resolveNativeImage(image, resolveNativeAddress) {
+    if (!image) return null;
+    if (typeof image === 'string' && isNativeAddress(image)) return { address: image, reference: image };
+    if (typeof image === 'string' && typeof resolveNativeAddress === 'function') {
+      const address = resolveNativeAddress(image);
+      if (isNativeAddress(address)) return { address: String(address), reference: image };
+    }
+    if (typeof image === 'object' && image.source === 'native' && isNativeAddress(image.resourceId)) {
+      return { address: String(image.resourceId), reference: image };
+    }
+    if (typeof image === 'object' && isNativeAddress(image.address)) {
+      return { address: String(image.address), reference: image };
+    }
+    if (typeof image === 'object' && image.source === 'native' && typeof resolveNativeAddress === 'function') {
+      const address = resolveNativeAddress(image.resourceId ?? image.name);
+      if (isNativeAddress(address)) return { address: String(address), reference: image };
+    }
+    return null;
+  }
+
+  function isScaled(scaleX, scaleY) {
+    return Math.abs(asFiniteNumber(scaleX, 1) - 1) > .0001 || Math.abs(asFiniteNumber(scaleY, 1) - 1) > .0001;
+  }
+
+  // [DIY导出-强制烘焙判定] 只要原生 DDImage 经制作器缩放，就不能继续交给运行时缩放；
+  // 运行时原生图片的锚点与编辑器不同，会造成偏移。按钮的状态贴图与子贴图也必须检查。
+  function shouldForceBakeNativeImages(snapshot, { resolveNativeAddress = null } = {}) {
+    const scenes = Array.isArray(snapshot?.scenes?.scenes) ? snapshot.scenes.scenes : [];
+    return scenes.some((scene) => (scene?.sceneState?.nodes ?? scene?.nodes ?? []).some((node) => {
+      if (node?.type === '图片') return Boolean(resolveNativeImage(node.ddImage, resolveNativeAddress) && isScaled(node.scaleX, node.scaleY));
+      if (node?.type !== '按钮' || !node.buttonComponent) return false;
+      const component = node.buttonComponent;
+      const designWidth = Math.max(1, asFiniteNumber(component.baseWidth, node.width || 1));
+      const designHeight = Math.max(1, asFiniteNumber(component.baseHeight, node.height || 1));
+      const buttonScaleX = Math.max(.01, asFiniteNumber(node.width, designWidth) / designWidth);
+      const buttonScaleY = Math.max(.01, asFiniteNumber(node.height, designHeight) / designHeight);
+      if (Object.values(component.images ?? {}).some((image) => resolveNativeImage(image, resolveNativeAddress) && isScaled(buttonScaleX, buttonScaleY))) return true;
+      return (component.children ?? []).some((child) => child?.image
+        && resolveNativeImage(child.image, resolveNativeAddress)
+        && isScaled(buttonScaleX * Math.max(.01, asFiniteNumber(child.scaleX, 1)), buttonScaleY * Math.max(.01, asFiniteNumber(child.scaleY, 1))));
+    }));
+  }
+
   // 用稳定的“生成任务键”分配资源号，保证同一次导出内的 Image(ID) 引用一致。
   function createRuntimeJsonExportPlan(snapshot, {
     resourceIdStart = RUNTIME_RESOURCE_ID_START,
     levelDiyBytesById = new Map(),
     resolveNativeAddress = null,
     resolveNativeResourceGroup = null,
+    forceBakeNativeImages = false,
   } = {}) {
     const project = structuredClone(snapshot ?? {});
     const scenes = Array.isArray(project?.scenes?.scenes) ? project.scenes.scenes : [];
@@ -79,7 +129,8 @@
     }
 
     function nativeImageSource(image) {
-      if (!image) return null;
+      const native = resolveNativeImage(image, resolveNativeAddress);
+      if (!native) return null;
       const rememberGroup = (candidate) => {
         const group = typeof candidate?.resourceGroup === 'string'
           ? candidate.resourceGroup
@@ -87,42 +138,22 @@
             ? resolveNativeResourceGroup(candidate?.resourceId ?? candidate?.name ?? candidate) : null);
         if (typeof group === 'string' && group.trim()) nativeResourceGroups.add(group.trim());
       };
-      if (typeof image === 'string' && /^0x[0-9a-f]+$/iu.test(image)) {
-        rememberGroup(image);
-        return image;
-      }
-      if (typeof image === 'string' && typeof resolveNativeAddress === 'function') {
-        const resolved = resolveNativeAddress(image);
-        if (/^0x[0-9a-f]+$/iu.test(String(resolved ?? ''))) {
-          rememberGroup(image);
-          return String(resolved);
-        }
-      }
-      if (typeof image === 'object' && image.source === 'native' && /^0x[0-9a-f]+$/iu.test(String(image.resourceId))) {
-        rememberGroup(image);
-        return String(image.resourceId);
-      }
-      if (typeof image === 'object' && /^0x[0-9a-f]+$/iu.test(String(image.address ?? ''))) {
-        rememberGroup(image);
-        return String(image.address);
-      }
-      // 工程历史中的旧按钮贴图仅保存 IMAGE_* 逻辑名；导出阶段由当前 DDImage 目录解析地址，
-      // 防止把游戏原生贴图错误当作本地资源烘焙进 PNG。
-      if (typeof image === 'object' && image.source === 'native' && typeof resolveNativeAddress === 'function') {
-        const resolved = resolveNativeAddress(image.resourceId ?? image.name);
-        if (/^0x[0-9a-f]+$/iu.test(String(resolved ?? ''))) {
-          rememberGroup(image);
-          return String(resolved);
-        }
-      }
-      return null;
+      rememberGroup(native.reference);
+      return native.address;
     }
 
-    function imageSource(image, task) {
-      const native = nativeImageSource(image);
-      if (native) return native;
-      const resourceId = registerTransparentResource(task.key, task);
-      return `Image(${resourceId})`;
+    function imageSource(image, task, { bakeScaleX = 1, bakeScaleY = 1 } = {}) {
+      const native = resolveNativeImage(image, resolveNativeAddress);
+      const shouldBake = !native || forceBakeNativeImages;
+      if (native && !shouldBake) return { source: nativeImageSource(image), baked: false };
+      // 所有导出为 Image(ID) 的缩放贴图都在 PNG 尺寸中落实缩放，运行时只按 1:1 绘制。
+      // 这同时覆盖自定义贴图与勾选后的原生贴图，避免运行时锚点造成坐标偏移。
+      const resourceId = registerTransparentResource(task.key, {
+        ...task,
+        bakeScaleX: Math.max(.01, asFiniteNumber(bakeScaleX, 1)),
+        bakeScaleY: Math.max(.01, asFiniteNumber(bakeScaleY, 1)),
+      });
+      return { source: `Image(${resourceId})`, baked: true };
     }
 
     function compileActions(actions, scene) {
@@ -172,18 +203,17 @@
         // 为按钮本体和文字覆盖层预留同一图层段；普通节点仍保持整个场景的原有前后关系。
         const drawOrder = (index + 1) * 1000;
         if (node.type === '图片') {
-          const source = imageSource(node.ddImage, {
+          const nodeScale = [asFiniteNumber(node.scaleX, 1), asFiniteNumber(node.scaleY, 1)];
+          const image = imageSource(node.ddImage, {
             key: `image:${node.id}`,
             kind: node.shapeDefinition ? 'shape' : 'image',
-            // 运行时 Image(ID) 没有制作器的布局宽高；PNG 本身必须先按节点逻辑尺寸生成，
-            // 再交给 image 的 scale 参数继续缩放，才能与画布一致。
+            // Image(ID) 的尺寸在导出时烘焙；不要再由运行时作第二次缩放。
             width: Math.max(1, asFiniteNumber(node.width, 1)),
             height: Math.max(1, asFiniteNumber(node.height, 1)),
             nodeId: node.id, image: node.ddImage ?? null, shapeDefinition: node.shapeDefinition ?? null,
-            image: node.ddImage ?? null,
-          });
-          nodes[node.id] = { image: [runtimeCondition(node.visibleCondition), source, drawOrder,
-            [asFiniteNumber(node.x), asFiniteNumber(node.y)], [asFiniteNumber(node.scaleX, 1), asFiniteNumber(node.scaleY, 1)]] };
+          }, { bakeScaleX: nodeScale[0], bakeScaleY: nodeScale[1] });
+          nodes[node.id] = { image: [runtimeCondition(node.visibleCondition), image.source, drawOrder,
+            [asFiniteNumber(node.x), asFiniteNumber(node.y)], image.baked ? [1, 1] : nodeScale] };
           return;
         }
         if (node.type === '文字') {
@@ -192,7 +222,7 @@
             kind: 'text', nodeId: node.id, text: node.fontComponent ?? null,
             width: Math.max(1, asFiniteNumber(node.width, 1)), height: Math.max(1, asFiniteNumber(node.height, 1)),
           });
-          nodes[node.id] = { image: [runtimeCondition(node.visibleCondition), source, drawOrder,
+          nodes[node.id] = { image: [runtimeCondition(node.visibleCondition), source.source, drawOrder,
             [asFiniteNumber(node.x), asFiniteNumber(node.y)], [1, 1]] };
           return;
         }
@@ -205,14 +235,14 @@
             Math.max(.01, asFiniteNumber(node.width, designWidth) / designWidth),
             Math.max(.01, asFiniteNumber(node.height, designHeight) / designHeight),
           ];
-          // [DIY导出-按钮原生贴图] 按钮底图是游戏内 DDImage 时必须直接写地址。
-          // 只有没有底图的纯文字按钮才把文字作为按钮自身透明贴图；绝不把原生底图烘焙进 PNG。
+          // [DIY导出-按钮贴图烘焙] 常规原生底图仍可写地址；勾选“强制烘焙贴图”后，
+          // 状态贴图会转为 Image(ID)，并把按钮尺寸缩放收进实际 PNG。
           const stateSource = (state) => {
             const image = component.images?.[state] ?? null;
             if (image) return imageSource(image, {
               key: `button:${node.id}:${state}`,
               kind: 'image', nodeId: node.id, image, width: designWidth, height: designHeight,
-            });
+            }, { bakeScaleX: buttonScale[0], bakeScaleY: buttonScale[1] });
             const text = component.texts?.[state] ?? component.texts?.default ?? null;
             return text ? textOnlyStateSource(state) : null;
           };
@@ -225,6 +255,7 @@
           if (!normal) return;
           const hover = component.images?.hover || (!component.images?.default && component.texts?.hover) ? stateSource('hover') : null;
           const down = component.images?.pressed || (!component.images?.default && component.texts?.pressed) ? stateSource('pressed') : null;
+          const runtimeButtonScale = normal.baked ? [1, 1] : buttonScale;
           // [DIY修复-动作导出来源] 左侧按钮控件只保存贴图与子图层；点击动作属于
           // 已拖入画布的按钮节点。错误读取模板会导致 NewGame / Hook 动作全部丢失。
           const actions = compileActions(node.buttonActions ?? [], scene);
@@ -240,10 +271,10 @@
           // ExtraDIYList 的稳定 button ABI 固定为 13 项；动作必须处于下标 11。
           // 不能沿用旧制作器的压缩数组，否则运行时会把坐标误读为禁用条件并丢弃整个节点。
           nodes[node.id] = { button: [
-            runtimeCondition(node.visibleCondition), normal, hover,
+            runtimeCondition(node.visibleCondition), normal.source, hover?.source ?? null,
             runtimeCondition(node.disabledCondition, 'false'), null,
-            [asFiniteNumber(node.x), asFiniteNumber(node.y)], buttonScale,
-            down, [asFiniteNumber(node.x), asFiniteNumber(node.y)], buttonScale,
+            [asFiniteNumber(node.x), asFiniteNumber(node.y)], runtimeButtonScale,
+            down?.source ?? null, [asFiniteNumber(node.x), asFiniteNumber(node.y)], runtimeButtonScale,
             [asFiniteNumber(node.x), asFiniteNumber(node.y), designWidth * buttonScale[0], designHeight * buttonScale[1]],
             actions, baseLayerOrder,
           ] };
@@ -257,7 +288,7 @@
                 kind: 'text', nodeId: node.id, state: 'default', text: component.texts.default,
                 width: designWidth, height: designHeight,
               });
-              nodes[`${node.id}__text`] = { image: [runtimeCondition(node.visibleCondition), textSource, layerOrder + 1,
+              nodes[`${node.id}__text`] = { image: [runtimeCondition(node.visibleCondition), textSource.source, layerOrder + 1,
                 [asFiniteNumber(node.x), asFiniteNumber(node.y)], buttonScale] };
               return;
             }
@@ -271,19 +302,23 @@
                 kind: 'text', nodeId: node.id, childId: layer.id, text: layer,
                 width: Math.max(1, asFiniteNumber(layer.width, designWidth)), height: Math.max(1, asFiniteNumber(layer.height, designHeight)),
               });
-              nodes[`${node.id}__${layer.id}`] = { image: [runtimeCondition(node.visibleCondition), textSource, layerOrder,
+              nodes[`${node.id}__${layer.id}`] = { image: [runtimeCondition(node.visibleCondition), textSource.source, layerOrder,
                 [relativeX, relativeY], [buttonScale[0], buttonScale[1]]] };
               return;
             }
             if (!layer.image) return;
+            const layerScale = [
+              buttonScale[0] * Math.max(.01, asFiniteNumber(layer.scaleX, 1)),
+              buttonScale[1] * Math.max(.01, asFiniteNumber(layer.scaleY, 1)),
+            ];
             const source = imageSource(layer.image, {
               key: `button:child-image:${node.id}:${layer.id}`,
               kind: 'image', nodeId: node.id, childId: layer.id, image: layer.image,
               width: Number(layer.width) > 0 ? Number(layer.width) : undefined,
               height: Number(layer.height) > 0 ? Number(layer.height) : undefined,
-            });
-            nodes[`${node.id}__${layer.id}`] = { image: [runtimeCondition(node.visibleCondition), source, layerOrder,
-              [relativeX, relativeY], [buttonScale[0] * Math.max(.01, asFiniteNumber(layer.scaleX, 1)), buttonScale[1] * Math.max(.01, asFiniteNumber(layer.scaleY, 1))]] };
+            }, { bakeScaleX: layerScale[0], bakeScaleY: layerScale[1] });
+            nodes[`${node.id}__${layer.id}`] = { image: [runtimeCondition(node.visibleCondition), source.source, layerOrder,
+              [relativeX, relativeY], source.baked ? [1, 1] : layerScale] };
           });
         }
       });
@@ -332,6 +367,7 @@
 
   window.PvzBetaDIYMaker = Object.assign(window.PvzBetaDIYMaker ?? {}, {
     createRuntimeJsonExportPlan,
+    shouldForceBakeNativeImages,
     RUNTIME_RESOURCE_ID_START,
   });
 })();

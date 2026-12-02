@@ -5,7 +5,7 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
-function createFakeDocument(draws) {
+function createFakeDocument(draws, canvases = []) {
   const textBaselines = [];
   const context = {
     globalAlpha: 1,
@@ -17,10 +17,14 @@ function createFakeDocument(draws) {
   return {
     textBaselines,
     createElement(kind) {
-      if (kind === 'canvas') return {
+      if (kind === 'canvas') {
+        const canvas = {
         getContext: () => context,
         toBlob: (callback) => callback(new Blob(['png'], { type: 'image/png' })),
-      };
+        };
+        canvases.push(canvas);
+        return canvas;
+      }
       if (kind === 'img') {
         const image = { naturalWidth: 10, naturalHeight: 10, onload: null, onerror: null };
         Object.defineProperty(image, 'src', { set(value) { image._src = value; queueMicrotask(() => image.onload?.()); }, get() { return image._src; } });
@@ -69,4 +73,18 @@ test('文字 PNG 使用字形基线居中，不沿用会整体上移的 top 基�
   });
   assert.equal(documentRef.textBaselines.length, 1);
   assert.ok(documentRef.textBaselines[0] > 20, '应记录 alphabetic 基线而非居中行盒顶部');
+});
+
+test('缩放烘焙会直接扩大导出的 PNG 尺寸，避免运行时再次缩放', async () => {
+  const draws = [];
+  const canvases = [];
+  const documentRef = createFakeDocument(draws, canvases);
+  const createRuntimeTransparentRasterizer = loadRasterizer(documentRef);
+  const rasterizer = createRuntimeTransparentRasterizer({ documentRef, resolveImage: async () => 'custom' });
+  await rasterizer.rasterize({
+    id: 30002, fileName: 'images/30002.png', kind: 'image', width: 20, height: 10, bakeScaleX: 1.5, bakeScaleY: 2,
+    image: { source: 'custom', resourceId: 'custom' },
+  });
+  assert.equal(canvases[0].width, 30);
+  assert.equal(canvases[0].height, 20);
 });

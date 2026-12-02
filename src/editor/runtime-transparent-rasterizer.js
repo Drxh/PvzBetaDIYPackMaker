@@ -137,8 +137,12 @@
         ? await loadImage(documentRef, await resolveImage(task.image))
         : null;
       if (task.kind === 'image' && !taskImage) throw new Error('导出贴图缺少资源');
-      const width = toCanvasSize(task.width ?? task.shapeDefinition?.width ?? task.text?.style?.size ?? taskImage?.naturalWidth ?? 1);
-      const height = toCanvasSize(task.height ?? task.shapeDefinition?.height ?? task.text?.style?.size ?? taskImage?.naturalHeight ?? 1);
+      // [DIY导出-缩放烘焙] Image(ID) 的缩放必须提前写进 PNG 像素尺寸；运行时只接收 1:1
+      // 的贴图，才不会因为原生 DDImage 与自定义贴图的锚点差异产生位置偏移。
+      const bakeScaleX = Math.max(.01, Number(task.bakeScaleX) || 1);
+      const bakeScaleY = Math.max(.01, Number(task.bakeScaleY) || 1);
+      const width = toCanvasSize((task.width ?? task.shapeDefinition?.width ?? task.text?.style?.size ?? taskImage?.naturalWidth ?? 1) * bakeScaleX);
+      const height = toCanvasSize((task.height ?? task.shapeDefinition?.height ?? task.text?.style?.size ?? taskImage?.naturalHeight ?? 1) * bakeScaleY);
       const canvas = createCanvas(documentRef, width, height);
       const context = canvas.getContext('2d');
       if (!context) throw new Error('浏览器不支持 Canvas 导出');
