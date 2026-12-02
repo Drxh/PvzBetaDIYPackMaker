@@ -50,14 +50,16 @@
     const align = ['left', 'center', 'right'].includes(style.align) ? style.align : 'center';
     const verticalAlign = ['start', 'center', 'end'].includes(style.verticalAlign) ? style.verticalAlign : 'center';
     context.textAlign = align;
-    context.textBaseline = 'top';
+    // [DIY导出-文字基线] 画布预览使用 1.18 倍行高和行盒垂直居中；Canvas 的 top
+    // 基线会把字形整体上推。改为按实际字形度量计算 alphabetic 基线，导出 PNG 才能与预览对齐。
+    context.textBaseline = 'alphabetic';
     if (style.shadowEnabled) {
       context.shadowColor = String(style.shadowColor || '#000000');
       context.shadowOffsetX = Number(style.shadowX) || 0;
       context.shadowOffsetY = Number(style.shadowY) || 0;
       context.shadowBlur = Math.max(0, Number(style.shadowBlur) || 0);
     }
-    const lineHeight = Math.max(1, Math.ceil(size * 1.2));
+    const lineHeight = Math.max(1, size * 1.18);
     const text = String(component?.text ?? '');
     const lines = text.split(/\r?\n/gu);
     const contentHeight = lineHeight * lines.length;
@@ -65,12 +67,18 @@
       : verticalAlign === 'end' ? y + height - contentHeight
         : y + (height - contentHeight) / 2;
     const drawX = align === 'left' ? x : align === 'right' ? x + width : x + width / 2;
+    const lineBaseline = (line, index) => {
+      const metrics = typeof context.measureText === 'function' ? context.measureText(line || ' ') : null;
+      const ascent = Number(metrics?.actualBoundingBoxAscent) || size * .8;
+      const descent = Number(metrics?.actualBoundingBoxDescent) || size * .2;
+      return startY + index * lineHeight + (lineHeight - ascent - descent) / 2 + ascent;
+    };
     if (style.strokeEnabled && Number(style.strokeWidth) > 0) {
       context.lineWidth = Number(style.strokeWidth);
       context.strokeStyle = String(style.strokeColor || '#111827');
-      lines.forEach((line, index) => context.strokeText(line, drawX, startY + index * lineHeight, width));
+      lines.forEach((line, index) => context.strokeText(line, drawX, lineBaseline(line, index), width));
     }
-    lines.forEach((line, index) => context.fillText(line, drawX, startY + index * lineHeight, width));
+    lines.forEach((line, index) => context.fillText(line, drawX, lineBaseline(line, index), width));
     context.shadowColor = 'transparent';
     context.shadowOffsetX = 0;
     context.shadowOffsetY = 0;

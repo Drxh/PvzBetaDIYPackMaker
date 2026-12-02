@@ -6,14 +6,16 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 function createFakeDocument(draws) {
+  const textBaselines = [];
   const context = {
     globalAlpha: 1,
     beginPath() {}, rect() {}, ellipse() {}, roundRect() {}, moveTo() {}, lineTo() {}, closePath() {}, fill() {}, stroke() {},
     drawImage(image) { draws.push(image.src); },
-    fillText() {}, strokeText() {},
+    fillText(_text, _x, y) { textBaselines.push(y); }, strokeText(_text, _x, y) { textBaselines.push(y); },
     save() {}, restore() {}, translate() {},
   };
   return {
+    textBaselines,
     createElement(kind) {
       if (kind === 'canvas') return {
         getContext: () => context,
@@ -54,4 +56,17 @@ test('按钮状态 PNG 按 baseLayerIndex 合成子贴图，不会把文字或�
     },
   });
   assert.equal(JSON.stringify(draws), JSON.stringify(['under', 'base', 'over']));
+});
+
+test('文字 PNG 使用字形基线居中，不沿用会整体上移的 top 基线', async () => {
+  const draws = [];
+  const documentRef = createFakeDocument(draws);
+  const createRuntimeTransparentRasterizer = loadRasterizer(documentRef);
+  const rasterizer = createRuntimeTransparentRasterizer({ documentRef, resolveImage: async () => null });
+  await rasterizer.rasterize({
+    id: 30001, fileName: 'images/30001.png', kind: 'text', width: 100, height: 40,
+    text: { text: '文字', style: { size: 20, verticalAlign: 'center' } },
+  });
+  assert.equal(documentRef.textBaselines.length, 1);
+  assert.ok(documentRef.textBaselines[0] > 20, '应记录 alphabetic 基线而非居中行盒顶部');
 });

@@ -59,6 +59,9 @@ const {
   createRuntimeJsonExportPlan,
   createRuntimeTransparentRasterizer,
   buildRuntimePackageZip,
+  patchNewDiyDllTemplate,
+  // [DIY新增-DLL 导出配置] 导出窗口与图标压缩逻辑独立于现有资源包导出流程。
+  createDllExportMenuController,
   // [DIY新增-弹窗页签] 控制器由独立脚本提前挂载；必须在主脚本解构，避免页面加载时引用未定义。
   createPopupPanelController,
 } = window.PvzBetaDIYMaker;
@@ -377,6 +380,30 @@ const elements = {
   saveProject: document.querySelector('#saveProject'),
   openProject: document.querySelector('#openProject'),
   exportRuntimePackage: document.querySelector('#exportRuntimePackage'),
+  chooseDllExportTemplate: document.querySelector('#chooseDllExportTemplate'),
+  dllExportTemplateInput: document.querySelector('#dllExportTemplateInput'),
+  dllExportTemplateHint: document.querySelector('#dllExportTemplateHint'),
+  dllExportDialog: document.querySelector('#dllExportDialog'),
+  closeDllExport: document.querySelector('#closeDllExport'),
+  cancelDllExport: document.querySelector('#cancelDllExport'),
+  prepareDllExport: document.querySelector('#prepareDllExport'),
+  dllExportPackageName: document.querySelector('#dllExportPackageName'),
+  dllExportPackageNameHint: document.querySelector('#dllExportPackageNameHint'),
+  dllExportAuthor: document.querySelector('#dllExportAuthor'),
+  dllExportAuthorHint: document.querySelector('#dllExportAuthorHint'),
+  dllExportPackageId: document.querySelector('#dllExportPackageId'),
+  dllExportVersion: document.querySelector('#dllExportVersion'),
+  dllExportDescription: document.querySelector('#dllExportDescription'),
+  chooseDllExportIcon: document.querySelector('#chooseDllExportIcon'),
+  dllExportIconInput: document.querySelector('#dllExportIconInput'),
+  dllExportRemoveIcon: document.querySelector('#dllExportRemoveIcon'),
+  dllExportIconCanvas: document.querySelector('#dllExportIconCanvas'),
+  dllExportIconCrop: document.querySelector('#dllExportIconCrop'),
+  dllExportIconZoom: document.querySelector('#dllExportIconZoom'),
+  dllExportIconOffsetX: document.querySelector('#dllExportIconOffsetX'),
+  dllExportIconOffsetY: document.querySelector('#dllExportIconOffsetY'),
+  dllExportIconHint: document.querySelector('#dllExportIconHint'),
+  dllExportError: document.querySelector('#dllExportError'),
   projectFileInput: document.querySelector('#projectFileInput'),
   projectLoadConfirmDialog: document.querySelector('#projectLoadConfirmDialog'),
   projectLoadProgressDialog: document.querySelector('#projectLoadProgressDialog'),
@@ -676,6 +703,52 @@ let currentProjectCreatedAt = new Date().toISOString();
 let projectDirty = false;
 let pendingProjectFile = null;
 let pendingProjectNameHistoryBefore = null;
+
+// [DIY新增-DLL 导出配置] 此阶段仅打开配置窗口；旧的 JSON/资源 ZIP 导出函数保留，
+// 之后由正式 DLL 构建步骤复用，不可因 UI 接入而删除。
+const dllExportMenuController = createDllExportMenuController({
+  elements,
+  getDefaultPackageName: () => currentProjectName,
+  // [DIY打包-DLL 场景资源] JSON 与 Image(ID) 的透明 PNG 必须同步生成并一起写入 DLL。
+  // 原生 DDImage 仍只写稳定地址，绝不重复烘焙游戏已有贴图。
+  getRuntimeExportPlan: async () => {
+    const snapshot = captureProjectHistorySnapshot();
+    const legacyLevels = (snapshot.levels?.levels ?? []).filter((level) => !Array.isArray(level.diyPatches));
+    const levelDiyBytesById = new Map(await Promise.all(legacyLevels.map(async (level) => {
+      const sourceFile = levelPanelController.getLevelSourceFile(level.id);
+      if (!sourceFile) throw new Error(`关卡“${level.name}”未保留 βdiy 文件，请在关卡编辑中重新选择一次文件后再导出`);
+      return [String(level.id), new Uint8Array(await sourceFile.arrayBuffer())];
+    })));
+    const plan = createRuntimeJsonExportPlan(snapshot, {
+      levelDiyBytesById,
+      resolveNativeAddress: (resourceId) => findDDImage(resourceId)?.address ?? null,
+      // [DIY导出-原生资源组] 地址只能定位 DDImage；资源组决定游戏何时真正加载对应 PNG。
+      resolveNativeResourceGroup: (resourceId) => {
+        const entry = findDDImage(resourceId);
+        return entry ? boundResources?.manifest?.get(entry.name)?.resourceGroup ?? null : null;
+      },
+    });
+    const rasterizer = createRuntimeTransparentRasterizer({
+      resolveImage: async (image) => {
+        if (typeof image === 'string') return customAssetLibrary.get(image)?.objectUrl ?? null;
+        if (!image) return null;
+        if (image.objectUrl) return image.objectUrl;
+        if (image.source === 'custom') return customAssetLibrary.get(image.resourceId)?.objectUrl ?? null;
+        if (image.source === 'shapes') return shapeAssetLibrary.get(image.resourceId)?.objectUrl ?? null;
+        return null;
+      },
+    });
+    const entries = await Promise.all(plan.resources.map((task) => rasterizer.rasterize(task)));
+    return {
+      runtimeJson: plan.runtimeJson,
+      images: await Promise.all(entries.map(async (entry) => ({
+        id: entry.id,
+        data: new Uint8Array(await entry.blob.arrayBuffer()),
+      }))),
+    };
+  },
+  showMessage: showProjectFileMessage,
+});
 
 // [DIY预留-关卡本地会话] 关卡尚未拥有 JSON/导出格式；目录读取结果仅保留在当前页面会话。
 // 新增/删除仍须进入工程历史，撤回重做只恢复会话中的名称与来源信息。
@@ -1874,6 +1947,11 @@ async function exportRuntimeResourcePackage() {
       levelDiyBytesById: levelBytesById,
       // 按钮旧工程可能只记录 IMAGE_* 名称；将其解析为稳定 DDImage 地址，禁止误导出为 PNG。
       resolveNativeAddress: (resourceId) => findDDImage(resourceId)?.address ?? null,
+      // [DIY导出-原生资源组] 旧工程即使仅保存地址，也可从当前绑定的资源目录反查所属组。
+      resolveNativeResourceGroup: (resourceId) => {
+        const entry = findDDImage(resourceId);
+        return entry ? boundResources?.manifest?.get(entry.name)?.resourceGroup ?? null : null;
+      },
     });
     const rasterizer = createRuntimeTransparentRasterizer({
       resolveImage: async (image) => {
@@ -1914,7 +1992,8 @@ async function exportRuntimeResourcePackage() {
 function attachProjectFileEvents() {
   elements.newProject.addEventListener('click', requestNewProject);
   elements.saveProject.addEventListener('click', () => { void saveCurrentProject(); });
-  elements.exportRuntimePackage.addEventListener('click', () => { void exportRuntimeResourcePackage(); });
+  elements.exportRuntimePackage.addEventListener('click', () => dllExportMenuController.open());
+  dllExportMenuController.attachEvents();
   elements.projectDisplayName.addEventListener('click', openProjectNameDialog);
   elements.closeProjectName.addEventListener('click', closeProjectNameDialog);
   elements.cancelProjectName.addEventListener('click', closeProjectNameDialog);
@@ -3579,10 +3658,13 @@ function renderButtonResourcePicker() {
       }
       buttonPickerObjectUrls.add(preview.objectUrl);
       const item = createButtonPickerItem({
-        id: catalogEntry?.address ?? resource.id,
+        // [DIY导出-原生资源组] 逻辑 ID 用于找到 DelayLoad 组，地址用于游戏实际绘制。
+        id: resource.id,
         name: resource.id.replace(/^IMAGE_/, ''),
         detail: catalogEntry?.address ?? resource.id,
         source: 'native',
+        address: catalogEntry?.address ?? null,
+        resourceGroup: resource.resourceGroup ?? null,
         objectUrl: preview.objectUrl,
         ownsObjectUrl: true,
       });

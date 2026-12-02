@@ -10,7 +10,7 @@
     <!-- <link rel="stylesheet" href="styles.css?v=20261123-172200" /> -->
     <!-- <link rel="stylesheet" href="styles.css?v=20261123-172200" /> -->
   <!-- [DIY新增-图层拖放与文件夹样式] 当前样式包含图层拖放反馈和文件夹操作控件。 -->
-  <link rel="stylesheet" href="styles.css?v=20261130-8" />
+  <link rel="stylesheet" href="styles.css?v=20261201-dll-export-1" />
   </head>
   <body>
     <main class="app-shell">
@@ -37,7 +37,7 @@
             <button class="panel-tab" type="button" data-left-panel-tab="levels">关卡</button>
             <button class="panel-tab" type="button" data-left-panel-tab="popups">弹窗</button>
           </div>
-          <label class="search" id="assetSearchBox"><span>⌕</span><input id="assetSearch" type="search" placeholder="筛选控件（支持拼音；&quot;名称&quot; 精确匹配）" autocomplete="off" /></label>
+          <label class="search" id="assetSearchBox"><span>⌕</span><input id="assetSearch" type="search" placeholder="筛选控件" autocomplete="off" /></label>
           <div class="asset-section-title" id="assetSectionTitle">控件目录</div>
           <div class="asset-list" id="assetList"></div>
           <!-- [DIY预留-关卡入口] 本版仅提供关卡页签和创建入口；未定义关卡模型、弹窗或导出语义前不得接入创建行为。 -->
@@ -199,6 +199,7 @@
           <section class="level-edit-file">
             <b>关卡文件</b>
             <small id="levelEditCurrentFile"></small>
+            <small class="level-edit-file-hint">选择新文件后，点击“保存”才会替换当前关卡来源。</small>
             <button id="chooseLevelReplacement" type="button">替换βdiy文件</button>
             <p class="level-file-status" id="levelReplacementStatus" aria-live="polite">尚未选择替换文件</p>
           </section>
@@ -336,7 +337,7 @@
           <p class="popup-editor-error" id="popupEditorError" role="alert" hidden></p>
           <div class="popup-editor-top-fields">
             <label>弹窗名称<input id="popupName" data-popup-field="name" type="text" maxlength="80" autocomplete="off" placeholder="项目内唯一名称" /></label>
-            <label>弹窗标题 <small id="popupTitleCount">0 / 6 个中文字符</small><input id="popupTitle" data-popup-field="title" type="text" maxlength="48" autocomplete="off" placeholder="最多 6 个中文字符等效长度" /></label>
+            <label>弹窗标题 <small id="popupTitleCount">还可输入 6 个中文字符等效长度</small><input id="popupTitle" data-popup-field="title" type="text" maxlength="48" autocomplete="off" placeholder="请输入标题" /></label>
           </div>
           <label class="popup-text-field">正文字符串<textarea id="popupText" rows="5" placeholder="可输入多行正文"></textarea></label>
           <!-- [DIY停用-弹窗模式单选] 单选项含内部编号，视觉冗余；保留原结构说明，当前改为一个模式切换按钮。 -->
@@ -347,18 +348,18 @@
           <label class="popup-mode-switch">按钮模式<select id="popupModeSelect" data-popup-field="mode"><option value="0">单按钮</option><option value="1">双按钮</option></select></label>
           <section class="popup-button-config" id="popupSingleConfig" data-popup-config="single">
             <div class="popup-button-config-heading"><b>单按钮配置</b><small>保存双按钮模式时会清空此处内容</small></div>
-            <label>按钮文字 <small id="popupSingleLabelCount">0 / 6 个中文字符</small><input id="popupSingleLabel" data-popup-field="singleLabel" type="text" maxlength="48" autocomplete="off" placeholder="最多 6 个中文字符等效长度" /></label>
+            <label>按钮文字 <small id="popupSingleLabelCount">还可输入 6 个中文字符等效长度</small><input id="popupSingleLabel" data-popup-field="singleLabel" type="text" maxlength="48" autocomplete="off" placeholder="请输入按钮文字" /></label>
             <div class="popup-actions-row"><div class="popup-action-preview"><span data-popup-action-summary="single" class="popup-action-summary is-empty">暂无动作</span></div><button type="button" data-edit-popup-actions="single">编辑执行动作</button></div>
           </section>
           <section class="popup-double-config" id="popupDoubleConfig" data-popup-config="double" hidden>
             <article class="popup-button-config">
               <div class="popup-button-config-heading"><b>左按钮</b><small>独立保存动作</small></div>
-              <label>左按钮文字 <small id="popupLeftLabelCount">0 / 6 个中文字符</small><input id="popupLeftLabel" data-popup-field="leftLabel" type="text" maxlength="48" autocomplete="off" placeholder="最多 6 个中文字符等效长度" /></label>
+              <label>左按钮文字 <small id="popupLeftLabelCount">还可输入 6 个中文字符等效长度</small><input id="popupLeftLabel" data-popup-field="leftLabel" type="text" maxlength="48" autocomplete="off" placeholder="请输入按钮文字" /></label>
               <div class="popup-actions-row"><div class="popup-action-preview"><span data-popup-action-summary="left" class="popup-action-summary is-empty">暂无动作</span></div><button type="button" data-edit-popup-actions="left">编辑执行动作</button></div>
             </article>
             <article class="popup-button-config">
               <div class="popup-button-config-heading"><b>右按钮</b><small>独立保存动作</small></div>
-              <label>右按钮文字 <small id="popupRightLabelCount">0 / 6 个中文字符</small><input id="popupRightLabel" data-popup-field="rightLabel" type="text" maxlength="48" autocomplete="off" placeholder="最多 6 个中文字符等效长度" /></label>
+              <label>右按钮文字 <small id="popupRightLabelCount">还可输入 6 个中文字符等效长度</small><input id="popupRightLabel" data-popup-field="rightLabel" type="text" maxlength="48" autocomplete="off" placeholder="请输入按钮文字" /></label>
               <div class="popup-actions-row"><div class="popup-action-preview"><span data-popup-action-summary="right" class="popup-action-summary is-empty">暂无动作</span></div><button type="button" data-edit-popup-actions="right">编辑执行动作</button></div>
             </article>
           </section>
@@ -949,6 +950,39 @@
         <footer><button id="cancelProjectName" type="button">取消</button><button class="primary" id="saveProjectName" type="button">保存</button></footer>
       </section>
     </dialog>
+    <!-- [DIY新增-DLL 导出配置] 本窗口只收集导出元数据和图标裁剪结果；不在这里写工程或执行旧资源包导出。 -->
+    <dialog class="project-file-dialog dll-export-dialog" id="dllExportDialog" aria-labelledby="dllExportTitle">
+      <section class="project-file-shell dll-export-shell">
+        <header><div><h2 id="dllExportTitle">导出 DLL</h2><p>配置关卡包信息与图标</p></div><button id="closeDllExport" type="button" aria-label="关闭">×</button></header>
+        <div class="dll-export-body">
+          <div class="dll-export-meta-grid">
+            <label>关卡包名字 <small id="dllExportPackageNameHint" hidden></small><input id="dllExportPackageName" type="text" maxlength="20" autocomplete="off" /></label>
+            <label>作者 <small id="dllExportAuthorHint" hidden></small><input id="dllExportAuthor" type="text" maxlength="20" autocomplete="off" /></label>
+          </div>
+          <label>包标识符<input id="dllExportPackageId" type="text" readonly aria-label="自动生成的包标识符" /></label>
+          <label>版本号<input id="dllExportVersion" type="text" placeholder="v0.0.1" autocomplete="off" /><small>留空时使用 v0.0.1</small></label>
+          <label>简介<textarea id="dllExportDescription" rows="3" placeholder="可选"></textarea></label>
+          <section class="dll-export-icon-section" aria-labelledby="dllExportIconTitle">
+            <div class="dll-export-section-heading"><b id="dllExportIconTitle">关卡图标</b><small>可选 · 最终 PNG 固定为 80 × 70，且不超过 20.0 KB</small></div>
+            <div class="dll-export-icon-layout">
+              <div class="dll-export-icon-preview"><canvas id="dllExportIconCanvas" width="80" height="70" aria-label="80 乘 70 图标裁剪预览"></canvas></div>
+              <div class="dll-export-icon-controls">
+                <div><button id="chooseDllExportIcon" type="button">选择图标</button><button id="dllExportRemoveIcon" type="button">移除</button></div>
+                <input id="dllExportIconInput" type="file" accept="image/png,image/jpeg,image/webp" hidden />
+                <div class="dll-export-icon-crop" id="dllExportIconCrop" hidden>
+                  <label>缩放<input id="dllExportIconZoom" type="range" min="1" max="3" step="0.01" value="1" /></label>
+                  <label>横向<input id="dllExportIconOffsetX" type="range" min="-100" max="100" value="0" /></label>
+                  <label>纵向<input id="dllExportIconOffsetY" type="range" min="-100" max="100" value="0" /></label>
+                </div>
+                <small id="dllExportIconHint">可选；导出时会生成 80 × 70 PNG，目标不超过 20.0 KB。</small>
+              </div>
+            </div>
+          </section>
+          <p id="dllExportError" class="project-name-message" hidden></p>
+        </div>
+        <footer><button id="cancelDllExport" type="button">取消</button><button class="primary" id="prepareDllExport" type="button">导出 DLL</button></footer>
+      </section>
+    </dialog>
     <dialog class="project-file-dialog" id="projectFontMissingDialog" aria-labelledby="projectFontMissingTitle">
       <section class="project-file-shell project-font-missing-shell">
         <header><div><h2 id="projectFontMissingTitle">缺少字体</h2><p>工程尚未替换；请补齐字体或选择系统替代字体</p></div><button id="closeProjectFontMissing" type="button" aria-label="取消读取">×</button></header>
@@ -1021,13 +1055,13 @@
     <script src="src/editor/condition-validator.js?v=20261124-030300"></script>
   <script src="src/editor/condition-editor.js?v=20261124-030500"></script>
     <!-- 变量树与编辑弹窗独立于场景与资源面板，避免继续堆入主脚本。 -->
-    <script src="src/editor/variable-panel-controller.js?v=20261124-033100"></script>
+    <script src="src/editor/variable-panel-controller.js?v=20261201-120600"></script>
     <!-- [DIY新增-关卡面板] 目录拖入检测和关卡临时列表独立管理，不写入工程 JSON。 -->
-    <script src="src/editor/level-panel-controller.js?v=20261126-141900"></script>
+    <script src="src/editor/level-panel-controller.js?v=20261201-120600"></script>
     <!-- [DIY新增-弹窗 UI 会话] 独立保存弹窗草稿；本阶段不接入工程文件或运行时 MessageBox。 -->
     <script src="src/editor/action-draft-utils.js?v=20261130-8"></script>
-    <script src="src/editor/popup-library.js?v=20261130-8"></script>
-    <script src="src/editor/popup-panel-controller.js?v=20261130-8"></script>
+    <script src="src/editor/popup-library.js?v=20261201-120600"></script>
+    <script src="src/editor/popup-panel-controller.js?v=20261201-120600"></script>
     <script src="src/editor/font-component-library.js?v=20261124-005640"></script>
   <script src="src/editor/project-font-resolver.js?v=20261129-182400"></script>
     <script src="src/editor/text-component-preview.js?v=20261112-4"></script>
@@ -1041,7 +1075,7 @@
   <!-- [DIY新增-工程历史恢复协调模块] 恢复场景/图层/变量/控件状态并返回最新模型引用。 -->
   <script src="src/editor/project-history-restore.js?v=20261124-014347"></script>
   <!-- [DIY新增-工程历史资源面板刷新模块] 按快照差异局部刷新资源目录，避免原生贴图 DOM 重建。 -->
-  <script src="src/editor/project-history-resource-refresh.js?v=20261124-014347"></script>
+  <script src="src/editor/project-history-resource-refresh.js?v=20261201-120600"></script>
   <!-- [DIY调整-工程历史状态模块] 独立管理不可变快照、撤回/重做和历史分支。 -->
   <script src="src/editor/project-history-state.js?v=20261124-030300"></script>
   <!-- [DIY工程文件] 仅保存浏览器制作器工程，不定义 DLL 或运行时 JSON。 -->
@@ -1054,6 +1088,11 @@
     <script src="src/editor/runtime-transparent-rasterizer.js?v=20261201-1"></script>
     <!-- [DIY导出-ZIP] 打包本阶段的运行时 JSON 与导出贴图，不接入 DLL。 -->
     <script src="src/editor/runtime-package-zip.js?v=20261201-1"></script>
-  <script src="app.js?v=20261130-8"></script>
+    <!-- [DIY打包-DLL 资源替换] 在浏览器中安全覆写 NewDIYDLL 的固定资源区。 -->
+    <script src="src/editor/new-diy-dll-patcher.js?v=20261202-4"></script>
+    <script src="src/editor/new-diy-dll-template.js?v=20261202-3"></script>
+    <!-- [DIY新增-DLL 导出配置] 独立处理元数据、裁剪与 20KB 图标编码，不耦合 app.js。 -->
+    <script src="src/editor/dll-export-menu-controller.js?v=20261202-dll-resource-2"></script>
+  <script src="app.js?v=20261202-dll-resource-1"></script>
   </body>
 </html>

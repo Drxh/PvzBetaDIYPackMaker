@@ -161,6 +161,7 @@
         source: String(source.source ?? 'unknown'),
         // 与按钮状态贴图保持一致：原生资源需保留稳定地址，导出时不允许被烘焙为本地 PNG。
         address: source.address ? String(source.address) : null,
+        resourceGroup: source.resourceGroup ? String(source.resourceGroup) : null,
         objectUrl: source.objectUrl,
         ownsObjectUrl: Boolean(source.ownsObjectUrl),
       });

@@ -1086,6 +1086,35 @@ body.light .project-file-shell > footer .primary { color: #fff; background: #246
 body.light .dependency-delete-body li { border-color: #d2dce9; color: #243a57; background: #f7f9fc; } body.light .dependency-delete-dialog .project-file-shell > footer .danger { border-color: #c95e6c; color: #fff; background: #b54555; }
 body:not(.light) .dependency-delete-dialog .project-file-shell > footer .danger { border-color: #a84e5d; color: #fff4f5; background: #843846; }
 body.light .button-action-incomplete-dialog .project-file-shell > footer .danger { border-color: #c95e6c; color: #fff; background: #b54555; }
+/* [DIY新增-DLL 导出配置] 维持现有工程弹窗的主题变量，图标预览严格按 80×70 的导出比例展示。 */
+.dll-export-dialog { width: min(680px, calc(100vw - 32px)); max-height: min(760px, calc(100dvh - 32px)); overflow: auto; }
+.dll-export-shell { gap: 0; }
+.dll-export-body { display: grid; gap: 12px; padding: 14px 16px 16px; }
+.dll-export-body > label, .dll-export-meta-grid > label { display: grid; gap: 6px; color: var(--text); font-size: 11px; font-weight: 700; }
+.dll-export-body input, .dll-export-body textarea { box-sizing: border-box; width: 100%; min-height: 34px; padding: 8px 9px; border: 1px solid var(--line-bright); border-radius: 6px; color: var(--text); background: var(--surface-3); font: inherit; font-size: 12px; resize: vertical; }
+.dll-export-body textarea { min-height: 72px; line-height: 1.5; }
+.dll-export-body label > small, .dll-export-section-heading > small, .dll-export-icon-controls > small { color: var(--muted); font-size: 10px; font-weight: 400; line-height: 1.45; }
+.dll-export-meta-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.dll-export-body .is-over-limit { color: #ff8494; }
+.dll-export-icon-section { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-2); }
+.dll-export-template-section { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-2); }
+.dll-export-template-section > button { min-height: 31px; padding: 0 10px; border: 1px solid var(--line-bright); border-radius: 6px; color: var(--text); background: var(--surface-3); white-space: nowrap; }
+.dll-export-section-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.dll-export-icon-layout { display: flex; align-items: flex-start; gap: 14px; }
+.dll-export-icon-preview { display: grid; width: 240px; min-width: 240px; height: 210px; place-items: center; overflow: hidden; border: 1px solid var(--line-bright); border-radius: 6px; background-color: #27303d; background-image: linear-gradient(45deg, rgba(255,255,255,.09) 25%, transparent 25%), linear-gradient(-45deg, rgba(255,255,255,.09) 25%, transparent 25%), linear-gradient(45deg, transparent 75%, rgba(255,255,255,.09) 75%), linear-gradient(-45deg, transparent 75%, rgba(255,255,255,.09) 75%); background-size: 18px 18px; background-position: 0 0, 0 9px, 9px -9px, -9px 0; }
+.dll-export-icon-preview canvas { width: 240px; height: 210px; image-rendering: auto; }
+.dll-export-icon-controls { display: grid; flex: 1; gap: 10px; min-width: 0; }
+.dll-export-icon-controls > div:first-child { display: flex; gap: 8px; }
+.dll-export-icon-controls button { min-height: 31px; padding: 0 10px; border: 1px solid var(--line-bright); border-radius: 6px; color: var(--text); background: var(--surface-3); }
+.dll-export-icon-crop { display: grid; gap: 7px; }
+.dll-export-icon-crop label { display: grid; grid-template-columns: 36px minmax(0, 1fr); align-items: center; gap: 8px; color: var(--muted); font-size: 11px; }
+.dll-export-icon-crop input { min-height: 0; padding: 0; accent-color: var(--accent); }
+body:not(.light) .dll-export-body input, body:not(.light) .dll-export-body textarea, body:not(.light) .dll-export-icon-controls button { border-color: #40536d; color: #dfe8f7; background: #202d3f; }
+body:not(.light) .dll-export-template-section > button { border-color: #40536d; color: #dfe8f7; background: #202d3f; }
+body.light .dll-export-body input, body.light .dll-export-body textarea, body.light .dll-export-icon-controls button { border-color: #bdcce0; color: #243a57; background: #fff; }
+body.light .dll-export-template-section > button { border-color: #bdcce0; color: #243a57; background: #fff; }
+body.light .dll-export-icon-section { border-color: #d2dce9; background: #f7f9fc; }
+@media (max-width: 620px) { .dll-export-meta-grid { grid-template-columns: 1fr; }.dll-export-icon-layout { flex-direction: column; }.dll-export-icon-preview, .dll-export-icon-preview canvas { width: 160px; height: 140px; }.dll-export-icon-preview { min-width: 160px; } }
 .project-history-entry-saved { flex: 0 0 auto; margin-left: 5px; color: #69d79b; font-size: 10px; white-space: nowrap; }
 body.light .project-history-entry-saved { color: #167447; }
 .level-victory-action-bool { color: #b9c9dd; cursor: pointer; }

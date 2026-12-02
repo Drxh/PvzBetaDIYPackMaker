@@ -3,6 +3,17 @@ function readAttribute(element, name) {
   return element.getAttribute(name) ?? '';
 }
 
+// XML DOM 在部分浏览器中不提供 Element.closest；手动向上查找 Resources，
+// 确保解析本地 resources.xml 时稳定取得 DelayLoad 资源组。
+function findResourceGroup(element) {
+  let current = element;
+  while (current) {
+    if (current.tagName === 'Resources') return readAttribute(current, 'id').trim() || null;
+    current = current.parentElement;
+  }
+  return null;
+}
+
 function parseResourceManifest(xmlText) {
   const documentNode = new DOMParser().parseFromString(xmlText, 'application/xml');
   if (documentNode.querySelector('parsererror')) {
@@ -24,10 +35,14 @@ function parseResourceManifest(xmlText) {
     const path = readAttribute(element, 'path');
     if (!id || !path) continue;
 
+    // [DIY导出-原生资源组] DDImage 地址不会自动触发游戏的 DelayLoad；保留它
+    // 所属 Resources 组，供导出的 DLL 在进入 Intro 前主动加载。
+    const resourceGroup = findResourceGroup(element);
     images.set(`${currentPrefix}${id}`, Object.freeze({
       id: `${currentPrefix}${id}`,
       path,
       folder: currentPath,
+      resourceGroup,
     }));
   }
 

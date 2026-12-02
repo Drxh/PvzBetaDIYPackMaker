@@ -90,6 +90,7 @@
         // 原生 DDImage 的逻辑名可能在旧工程中无法直接供运行时使用；同时保留地址，
         // 让资源包导出始终能直接引用游戏内贴图而不是误生成 PNG。
         address: source.address ? String(source.address) : null,
+        resourceGroup: source.resourceGroup ? String(source.resourceGroup) : null,
         objectUrl: source.objectUrl,
         ownsObjectUrl: Boolean(source.ownsObjectUrl),
       });

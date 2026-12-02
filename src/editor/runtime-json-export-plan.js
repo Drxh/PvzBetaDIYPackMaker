@@ -57,6 +57,7 @@
     resourceIdStart = RUNTIME_RESOURCE_ID_START,
     levelDiyBytesById = new Map(),
     resolveNativeAddress = null,
+    resolveNativeResourceGroup = null,
   } = {}) {
     const project = structuredClone(snapshot ?? {});
     const scenes = Array.isArray(project?.scenes?.scenes) ? project.scenes.scenes : [];
@@ -65,6 +66,7 @@
     const resourceIds = new Map();
     const resources = [];
     const functions = {};
+    const nativeResourceGroups = new Set();
     let nextResourceId = Math.max(1, Math.trunc(asFiniteNumber(resourceIdStart, RUNTIME_RESOURCE_ID_START)));
 
     function registerTransparentResource(key, task) {
@@ -78,20 +80,40 @@
 
     function nativeImageSource(image) {
       if (!image) return null;
-      if (typeof image === 'string' && /^0x[0-9a-f]+$/iu.test(image)) return image;
+      const rememberGroup = (candidate) => {
+        const group = typeof candidate?.resourceGroup === 'string'
+          ? candidate.resourceGroup
+          : (typeof resolveNativeResourceGroup === 'function'
+            ? resolveNativeResourceGroup(candidate?.resourceId ?? candidate?.name ?? candidate) : null);
+        if (typeof group === 'string' && group.trim()) nativeResourceGroups.add(group.trim());
+      };
+      if (typeof image === 'string' && /^0x[0-9a-f]+$/iu.test(image)) {
+        rememberGroup(image);
+        return image;
+      }
       if (typeof image === 'string' && typeof resolveNativeAddress === 'function') {
         const resolved = resolveNativeAddress(image);
-        if (/^0x[0-9a-f]+$/iu.test(String(resolved ?? ''))) return String(resolved);
+        if (/^0x[0-9a-f]+$/iu.test(String(resolved ?? ''))) {
+          rememberGroup(image);
+          return String(resolved);
+        }
       }
       if (typeof image === 'object' && image.source === 'native' && /^0x[0-9a-f]+$/iu.test(String(image.resourceId))) {
+        rememberGroup(image);
         return String(image.resourceId);
       }
-      if (typeof image === 'object' && /^0x[0-9a-f]+$/iu.test(String(image.address ?? ''))) return String(image.address);
+      if (typeof image === 'object' && /^0x[0-9a-f]+$/iu.test(String(image.address ?? ''))) {
+        rememberGroup(image);
+        return String(image.address);
+      }
       // 工程历史中的旧按钮贴图仅保存 IMAGE_* 逻辑名；导出阶段由当前 DDImage 目录解析地址，
       // 防止把游戏原生贴图错误当作本地资源烘焙进 PNG。
       if (typeof image === 'object' && image.source === 'native' && typeof resolveNativeAddress === 'function') {
         const resolved = resolveNativeAddress(image.resourceId ?? image.name);
-        if (/^0x[0-9a-f]+$/iu.test(String(resolved ?? ''))) return String(resolved);
+        if (/^0x[0-9a-f]+$/iu.test(String(resolved ?? ''))) {
+          rememberGroup(image);
+          return String(resolved);
+        }
       }
       return null;
     }
@@ -300,6 +322,8 @@
         Scenes: runtimeScenes,
         Function: functions,
         LeveL: levels,
+        // 原生 DDImage 只写地址，实际贴图由 DLL 按资源组延迟加载；绝不导出游戏 PNG。
+        NativeResourceGroups: [...nativeResourceGroups],
       }),
       resources: Object.freeze(resources),
       levels: Object.freeze(levelFiles),

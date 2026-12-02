@@ -121,3 +121,18 @@ test('原生按钮底图保留 DDImage 地址，按钮文字才生成透明覆�
   assert.match(nodes['button:node__text'].image[1], /^Image\(30002\)$/);
   assert.equal(JSON.stringify(plan.resources.map((entry) => entry.kind)), JSON.stringify(['shape', 'text', 'text']));
 });
+
+test('原生 DDImage 只导出地址与资源组，不会被烘焙为 PNG', () => {
+  const api = loadExporter();
+  const value = snapshot();
+  value.scenes.scenes[0].nodes[2].buttonComponent.children = [{
+    id: 'native-child', type: '贴图', x: 3, y: 4, scaleX: 1, scaleY: 1,
+    image: { source: 'native', resourceId: 'IMAGE_AQUARIUM1', address: '0x006A746C', resourceGroup: 'DelayLoad_Zombiquarium' },
+  }];
+  const plan = createPlan(api, value, {
+    resolveNativeResourceGroup: (id) => id === '0x006A73FC' ? 'DelayLoad_Almanac' : null,
+  });
+  assert.equal(plan.runtimeJson.Scenes.Page01['button:node__native-child'].image[1], '0x006A746C');
+  assert.equal(JSON.stringify(plan.runtimeJson.NativeResourceGroups), JSON.stringify(['DelayLoad_Almanac', 'DelayLoad_Zombiquarium']));
+  assert.equal(plan.resources.some((entry) => entry.nodeId === 'button:node' && entry.kind === 'image'), false);
+});
