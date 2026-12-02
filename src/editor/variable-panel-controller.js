@@ -32,8 +32,8 @@
       elements.levelPanel.hidden = !isLevelsPanel;
       elements.popupPanel.hidden = !isPopupsPanel;
       const searchPlaceholders = {
-        controls: '筛选控件（支持拼音；"名称" 精确匹配）',
-        variables: '筛选变量（支持拼音首字母）',
+        controls: '筛选控件',
+        variables: '筛选变量',
         levels: '筛选关卡',
         popups: '筛选弹窗',
       };

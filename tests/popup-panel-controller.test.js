@@ -145,3 +145,22 @@ test('删除弹窗会通过统一依赖窗口清理画布按钮和其他弹窗�
   assert.match(app, /function preparePopupDependencyDeletion\(popup\)/);
   assert.match(app, /popupPanelController\.deletePopup\(popup\.id\)/);
 });
+
+// [DIY回归测试-弹窗长度提示] 覆盖整数、半字符、满额和超限后的剩余量。
+test('弹窗标题与按钮文字只显示剩余中文字符等效长度', () => {
+  const library = loadPopupLibrary();
+  assert.equal(library.formatRemainingLengthHint(''), '还可输入 6 个中文字符等效长度');
+  assert.equal(library.formatRemainingLengthHint('abc'), '还可输入 4.5 个中文字符等效长度');
+  assert.equal(library.formatRemainingLengthHint('中文'), '还可输入 4 个中文字符等效长度');
+  assert.equal(library.formatRemainingLengthHint('中文中文中文'), '还可输入 0 个中文字符等效长度');
+  assert.equal(library.formatRemainingLengthHint('中文中文中文超出'), '还可输入 0 个中文字符等效长度');
+  assert.match(popupController, /element\.textContent = library\.formatRemainingLengthHint\(value\)/);
+});
+
+test('弹窗编辑器初始提示只显示剩余量，输入占位文案保持简短', () => {
+  assert.equal((html.match(/还可输入 6 个中文字符等效长度/g) ?? []).length, 4);
+  assert.doesNotMatch(html, /0 \/ 6 个中文字符/);
+  assert.doesNotMatch(html, /最多 6 个中文字符等效长度/);
+  assert.match(html, /id="popupTitle"[^>]*placeholder="请输入标题"/);
+  assert.equal((html.match(/placeholder="请输入按钮文字"/g) ?? []).length, 3);
+});

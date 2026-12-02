@@ -123,11 +123,16 @@ test('真实的关卡与自定义贴图快照变化拥有明确历史名称，�
 
 test('工程名称作为可撤回会话数据保存，工程文件仍只以 meta.name 保存名称', () => {
   const projectFile = read('src/editor/project-file-controller.js');
+  assert.match(app, /function normalizeProjectName\(value\)[\s\S]*?\.trim\(\)/);
   assert.match(app, /function openProjectNameDialog\(\)/);
   assert.match(app, /function saveProjectName\(\)/);
+  assert.match(app, /if \(!value\) return '工程名称不能为空/);
   assert.match(app, /getProjectNameLength\(value\) > 20/);
   assert.match(app, /historyLabel: `修改工程名称 \$\{nextName\}`/);
   assert.match(app, /if \(nextName === currentProjectName\)/);
+  assert.match(app, /elements\.cancelProjectName\.addEventListener\('click', closeProjectNameDialog\)/);
+  assert.match(app, /ensureProjectFileName\(currentProjectName\)/);
+  assert.match(app, /elements\.projectDisplayName\.textContent = currentProjectName/);
   assert.match(app, /elements\.projectDisplayName\.addEventListener\('click', openProjectNameDialog\)/);
   assert.match(projectFile, /'projectMeta'/);
   assert.doesNotMatch(projectFile, /JSON\.stringify\(snapshot\.projectMeta/);
@@ -251,4 +256,14 @@ test('历史游标仅由撤回、重做、点击历史项和新分支推进，�
   assert.match(historyModule, /if \(cursor < entries\.length\) entries = entries\.slice\(0, cursor\)/);
   assert.doesNotMatch(historyModule, /alignToSnapshot/);
   assert.doesNotMatch(app, /projectHistory\.alignToSnapshot/);
+});
+
+// [DIY回归测试-画布工具栏] 确保自动缩放保留且用户缩放入口不重新出现。
+test('画布顶部工具不再提供用户缩放百分比或缩放调节入口', () => {
+  const start = html.indexOf('<div class="canvas-toolbar">');
+  const end = html.indexOf('<div class="canvas-stage">', start);
+  const toolbar = html.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.doesNotMatch(toolbar, /100%|缩放|zoom|放大|缩小/i);
+  assert.match(app, /getBoundingClientRect\(\)/);
 });

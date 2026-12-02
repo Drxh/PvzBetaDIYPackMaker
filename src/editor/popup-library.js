@@ -12,6 +12,13 @@
     return Array.from(String(value ?? '')).reduce((total, character) => total + (character.codePointAt(0) <= 0x7f ? 1 : 2), 0);
   }
 
+  // [DIY修复-弹窗长度剩余提示] 只显示剩余的中文字符等效长度；超限时归零并沿用字段错误样式。
+  function formatRemainingLengthHint(value) {
+    const remaining = Math.max(0, MAX_TEXT_UNITS - measureCjkEquivalentLength(value)) / 2;
+    const formatted = Number.isInteger(remaining) ? String(remaining) : remaining.toFixed(1);
+    return `还可输入 ${formatted} 个中文字符等效长度`;
+  }
+
   function createButtonConfig(value = null) {
     return {
       label: String(value?.label ?? ''),
@@ -129,6 +136,7 @@
       MAX_TEXT_UNITS,
       createButtonConfig,
       measureCjkEquivalentLength,
+      formatRemainingLengthHint,
       normalizePopup,
       keepCurrentModeOnly,
       normalizePopupSnapshot,

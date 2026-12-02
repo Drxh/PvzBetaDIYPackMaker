@@ -25,8 +25,12 @@
       const uiState = getUiState();
       const folder = activeFolder ?? uiState.activeResourceFolder ?? 'root';
 
-      // [DIY新增-变量面板历史刷新] 只有变量实际变化且变量面板当前显示时才刷新变量列表。
-      if (changed.variables && refreshVariablePanel?.()) return 'variables';
+      // [DIY修复-变量历史刷新导航状态] 变量列表重绘也可能改变共享资源列表的滚动位置/视图类；
+      // 与其他资源目录一样，重绘后必须恢复用户原有搜索、视图和滚动状态。
+      if (changed.variables && refreshVariablePanel?.()) {
+        restoreUiState(uiState);
+        return 'variables';
+      }
 
       let action = 'none';
       const searchActive = Boolean(uiState.assetSearchQuery) && !uiState.pinnedButtonComponentId;

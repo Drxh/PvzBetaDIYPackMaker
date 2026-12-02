@@ -25,11 +25,10 @@
 
     function updateLengthHints() {
       if (!draft) return;
-      const max = library.MAX_CJK_EQUIVALENT_LENGTH;
       const show = (element, value) => {
         if (!element) return;
         const measured = library.measureCjkEquivalentLength(value);
-        element.textContent = `${measured / 2} / ${max} 个中文字符`;
+        element.textContent = library.formatRemainingLengthHint(value);
         element.classList.toggle('is-over-limit', measured > library.MAX_TEXT_UNITS);
       };
       show(elements.popupTitleCount, draft.title);

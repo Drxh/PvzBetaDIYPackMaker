@@ -36,7 +36,17 @@ function fixture(folder = 'native', search = '') {
   const refresh = createProjectHistoryResourceRefresh({
     getUiState: () => ({ ...ui }),
     restoreUiState: (saved) => Object.assign(ui, saved),
-    refreshVariablePanel: () => { calls.variables += 1; return folder === 'variables'; },
+    refreshVariablePanel: () => {
+      calls.variables += 1;
+      if (folder === 'variables') {
+        ui.scrollTop = 0;
+        ui.assetSearchQuery = '';
+        ui.searchInputValue = '';
+        ui.resourceViewMode = 'list';
+        ui.iconView = false;
+      }
+      return folder === 'variables';
+    },
     renderers: {
       shapes: () => { calls.shapes += 1; ui.scrollTop = 0; ui.assetSearchQuery = ''; },
       custom: () => { calls.custom += 1; ui.scrollTop = 0; },
@@ -124,12 +134,19 @@ test('控件根目录只更新摘要文字', () => {
   assert.equal(f.calls.buttons + f.calls.fonts + f.calls.shapes, 0);
 });
 
-test('变量面板打开且变量快照变化时只刷新变量面板', () => {
-  const f = fixture('variables');
+test('变量面板打开且变量快照变化时只刷新变量面板并恢复搜索、视图和滚动位置', () => {
+  const f = fixture('variables', '"精确变量"');
+  const beforeUi = { ...f.ui };
   const after = changed('variables', { scopes: { Save: [{ id: 'v1', name: 'gold' }], Data: [], Config: [] } });
   assert.equal(f.refresh.refresh({ before: base, after, activeFolder: 'variables' }), 'variables');
   assert.equal(f.calls.variables, 1);
   assert.equal(f.calls.shapes + f.calls.buttons + f.calls.fonts, 0);
+  assert.equal(f.ui.activeResourceFolder, beforeUi.activeResourceFolder);
+  assert.equal(f.ui.assetSearchQuery, beforeUi.assetSearchQuery);
+  assert.equal(f.ui.searchInputValue, beforeUi.searchInputValue);
+  assert.equal(f.ui.resourceViewMode, beforeUi.resourceViewMode);
+  assert.equal(f.ui.iconView, beforeUi.iconView);
+  assert.equal(f.ui.scrollTop, beforeUi.scrollTop);
 });
 
 

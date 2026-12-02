@@ -40,11 +40,14 @@ test('新增关卡弹窗选择或拖入关卡文件，新增分页保持禁用',
   assert.doesNotMatch(levelController, /localStorage|sessionStorage|indexedDB/);
 });
 
-test('切换关卡页时隐藏资源搜索、资源列表与资源绑定，不创建关卡数据', () => {
+test('切换关卡或弹窗页时隐藏资源搜索、资源列表与资源绑定，不创建关卡数据', () => {
   assert.match(controller, /function showLevelsPanel\(\)/);
-  assert.match(controller, /elements\.assetSearchBox\.hidden = isLevelsPanel/);
-  assert.match(controller, /elements\.assetList\.hidden = isLevelsPanel/);
+  assert.match(controller, /function showPopupsPanel\(\)/);
+  assert.match(controller, /const isDedicatedPanel = isLevelsPanel \|\| isPopupsPanel/);
+  assert.match(controller, /elements\.assetSearchBox\.hidden = isDedicatedPanel/);
+  assert.match(controller, /elements\.assetList\.hidden = isDedicatedPanel/);
   assert.match(controller, /elements\.levelPanel\.hidden = !isLevelsPanel/);
+  assert.match(controller, /elements\.popupPanel\.hidden = !isPopupsPanel/);
   assert.match(controller, /setResourceBindingVisibility\(false\)/);
   assert.doesNotMatch(controller, /createLevelEntry\.addEventListener/);
 });
@@ -72,23 +75,55 @@ test('新增与编辑关卡均可设置胜利后变量，新增时直接生成�
   assert.match(levelController, /elements\.addLevelVictoryAction\.addEventListener/);
   assert.match(app, /addNewLevelVictoryAction: document\.querySelector\('#addNewLevelVictoryAction'\)/);
   assert.match(app, /addLevelVictoryAction: document\.querySelector\('#addLevelVictoryAction'\)/);
-  assert.match(levelController, /victoryActions: cloneVictoryActions\(pendingVictoryActions\)/);
+  assert.match(levelController, /function cloneVictoryActionDrafts\(actions\)/);
+  assert.match(levelController, /function createVictoryActionVariable\(context, actionId\)/);
+  assert.match(levelController, /openVariableEditor\(scope, null/);
+  assert.match(levelController, /current\.variable = \{ scope, id: entry\.id \}/);
+  assert.match(levelController, /editHistoryBefore = captureHistory\?\.\(\) \?\? editHistoryBefore/);
+  assert.match(levelController, /victoryActions: normalizeVictoryActions\(pendingVictoryActions\)/);
   assert.match(levelController, /victoryActions: normalizeVictoryActions\(entry\.victoryActions\)/);
   assert.match(css, /\.level-victory-action-row/);
 });
 
-test('关卡编辑窗口支持替换 βdiy 文件，并在关闭时写入胜利变量设置', () => {
+test('关卡编辑只在保存时提交；取消会丢弃草稿与未选择变量的空设置', () => {
   const app = read('app.js');
   assert.match(html, /id="levelEditDialog"/);
   assert.match(html, /id="chooseLevelReplacement"[^>]*>替换βdiy文件/);
   assert.match(html, /id="addLevelVictoryAction"[^>]*>＋ 新增设置变量/);
   assert.match(html, /id="levelReplacementFileInput" type="file" accept="\.βdiy,\.diy" hidden/);
   assert.match(levelController, /function openEditDialog\(levelId\)/);
-  assert.match(levelController, /function replaceEditingLevelFile\(\)/);
-  assert.match(levelController, /historyLabel: `修改关卡 \$\{level\.name\}`/);
+  assert.match(levelController, /function saveEditingLevel\(\)/);
+  assert.match(levelController, /const nextActions = normalizeVictoryActions\(editingVictoryActions\)/);
+  assert.match(levelController, /if \(JSON\.stringify\(level\) === JSON\.stringify\(updated\)\)/);
+  assert.match(levelController, /historyLabel: hasReplacement \? `修改关卡 \$\{updated\.name\}` : `修改关卡胜利变量 \$\{level\.name\}`/);
   assert.match(levelController, /edit\.dataset\.editLevel = level\.id/);
   assert.match(levelController, /elements\.levelReplacementFileInput\.click\(\)/);
-  assert.match(levelController, /function commitEditingVictoryActions\(\)/);
+  assert.match(levelController, /function closeEditDialog\(\) \{\s*dismissEditDialog\(\);\s*\}/);
+  assert.match(levelController, /elements\.confirmLevelReplacement\.addEventListener\('click', saveEditingLevel\)/);
+  assert.match(html, /id="confirmLevelReplacement" type="button">保存/);
   assert.match(app, /levelEditDialog: document\.querySelector\('#levelEditDialog'\)/);
   assert.match(css, /\.level-edit-dialog/);
+});
+
+// [DIY回归测试-关卡胜利变量 UI] 验证下拉框将完整变量 ID 写回动作草稿。
+test('胜利变量下拉框按首个分隔符解析 scope 与完整变量 ID', () => {
+  assert.match(levelController, /function parseVictoryVariableReference\(value\)/);
+  assert.match(levelController, /const separatorIndex = text\.indexOf\(':'\)/);
+  assert.match(levelController, /const reference = parseVictoryVariableReference\(value\)/);
+  assert.match(levelController, /variableLibrary\?\.get\(reference\.scope, reference\.id\)/);
+});
+
+test('关卡替换文件说明最终由保存按钮提交，取消仍独立存在', () => {
+  assert.match(html, /选择新文件后，点击“保存”才会替换当前关卡来源。/);
+  assert.match(html, /id="cancelLevelEdit"[^>]*>取消/);
+  assert.match(html, /id="confirmLevelReplacement"[^>]*>保存/);
+});
+
+test('左侧各页签搜索框只显示对应的简短提示', () => {
+  assert.match(html, /id="assetSearch"[^>]*placeholder="筛选控件"/);
+  assert.match(controller, /controls: '筛选控件'/);
+  assert.match(controller, /variables: '筛选变量'/);
+  assert.match(controller, /levels: '筛选关卡'/);
+  assert.match(controller, /popups: '筛选弹窗'/);
+  assert.doesNotMatch(controller, /支持拼音|精确匹配|拼音首字母/);
 });

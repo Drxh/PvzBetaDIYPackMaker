@@ -55,6 +55,17 @@ test('变量名称在单个与批量保存时都会清理首尾空格', () => {
   assert.equal(variables.save('Save', { name: '   ', type: 'int', value: '0' }).error, 'empty-name');
 });
 
+// [DIY回归测试-变量命名清理] 编辑现有变量也必须清理首尾空格，清理后为空则拒绝且保留原值。
+test('编辑变量时清理首尾空格，清理后为空不覆盖已有变量', () => {
+  const variables = api.createVariableLibrary();
+  const created = variables.save('Save', { name: 'score', type: 'int', value: '1' });
+  const edited = variables.save('Save', { id: created.entry.id, name: '  scoreUpdated  ', type: 'int', value: '2' });
+  assert.equal(edited.entry?.name, 'scoreUpdated');
+  const rejected = variables.save('Save', { id: created.entry.id, name: '   ', type: 'int', value: '3' });
+  assert.equal(rejected.error, 'empty-name');
+  assert.equal(variables.get('Save', created.entry.id)?.name, 'scoreUpdated');
+});
+
 test('真实场景节点新增、图层文件夹和选中状态可完整恢复', () => {
   const { manager, history } = createFixture();
   const active = manager.getActiveScene();
