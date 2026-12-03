@@ -65,18 +65,44 @@
       .filter((patch) => patch.bytes.length > 0);
   }
 
+  // [DIY导出-关卡稳定编号] 运行时关卡名是存档与 Hook 的唯一键，不能再跟随可读名称变化。
+  // 旧工程没有该字段时按原列表顺序补齐，后续新增只递增而不会复用已删除关卡的编号。
+  const REGISTRATION_ID_PATTERN = /^LeveL_([1-9]\d*)$/u;
+
+  function parseRegistrationNumber(value) {
+    const match = REGISTRATION_ID_PATTERN.exec(String(value ?? '').trim());
+    return match ? Number(match[1]) : 0;
+  }
+
+  function normalizeRegistrationId(value) {
+    const text = String(value ?? '').trim();
+    return REGISTRATION_ID_PATTERN.test(text) ? text : null;
+  }
+
   function normalizeLevelSnapshot(snapshot) {
     const entries = Array.isArray(snapshot?.levels) ? snapshot.levels : [];
+    const usedRegistrationIds = new Set();
+    let fallbackRegistrationNumber = 1;
     return entries
       .filter((entry) => entry && String(entry.id ?? '').trim() && String(entry.name ?? '').trim())
-      .map((entry) => Object.freeze({
-        id: String(entry.id).trim(),
-        name: String(entry.name).trim(),
-        fileName: String(entry.fileName ?? '').trim(),
-        // 缺省字段兼容导出功能之前保存的旧工程；空数组表示已确认与 NormalDIY 完全一致。
-        ...(Array.isArray(entry.diyPatches) ? { diyPatches: normalizeDiyPatches(entry.diyPatches) } : {}),
-        victoryActions: normalizeVictoryActions(entry.victoryActions),
-      }));
+      .map((entry) => {
+        let registrationId = normalizeRegistrationId(entry.registrationId);
+        if (!registrationId || usedRegistrationIds.has(registrationId)) {
+          while (usedRegistrationIds.has(`LeveL_${fallbackRegistrationNumber}`)) fallbackRegistrationNumber += 1;
+          registrationId = `LeveL_${fallbackRegistrationNumber++}`;
+        }
+        usedRegistrationIds.add(registrationId);
+        fallbackRegistrationNumber = Math.max(fallbackRegistrationNumber, parseRegistrationNumber(registrationId) + 1);
+        return Object.freeze({
+          id: String(entry.id).trim(),
+          name: String(entry.name).trim(),
+          fileName: String(entry.fileName ?? '').trim(),
+          registrationId,
+          // 缺省字段兼容导出功能之前保存的旧工程；空数组表示已确认与 NormalDIY 完全一致。
+          ...(Array.isArray(entry.diyPatches) ? { diyPatches: normalizeDiyPatches(entry.diyPatches) } : {}),
+          victoryActions: normalizeVictoryActions(entry.victoryActions),
+        });
+      });
   }
 
   // [DIY修复-关卡胜利变量引用解析] 变量 ID 本身包含冒号（例如 variable:1），
@@ -99,6 +125,10 @@
     return largestId + 1;
   }
 
+  function getNextRegistrationNumber(levels) {
+    return levels.reduce((largest, level) => Math.max(largest, parseRegistrationNumber(level.registrationId)), 0) + 1;
+  }
+
   function createLevelPanelController({ elements, variableLibrary, captureHistory, onMutation, validateBetaDiyFile, createDiyDifferencePatches, beforeDeleteLevel, openVariableEditor }) {
     let levels = [];
     // [DIY导出-旧工程文件回退] 新关卡会立刻持久化 diyPatches；此 Map 只兼容旧工程
@@ -107,6 +137,7 @@
     let pendingFile = null;
     let activePage = 'file';
     let nextId = 1;
+    let nextRegistrationNumber = 1;
     let pendingValidationId = 0;
     let editingLevelId = null;
     let pendingReplacement = null;
@@ -115,6 +146,38 @@
     let editingVictoryActions = [];
     let editHistoryBefore = null;
     let nextVictoryActionId = 1;
+
+    // [DIY关卡编号编辑] 默认锁住运行时 ID；解除锁后明确告知它会影响存档与关卡注册。
+    function updateRegistrationIdControl(context, locked) {
+      const isEdit = context === 'edit';
+      const input = isEdit ? elements.levelEditRegistrationId : elements.levelCreateRegistrationId;
+      const toggle = isEdit ? elements.toggleLevelEditRegistrationLock : elements.toggleLevelCreateRegistrationLock;
+      const warning = isEdit ? elements.levelEditRegistrationWarning : elements.levelCreateRegistrationWarning;
+      input.disabled = locked;
+      toggle.textContent = locked ? '🔒' : '🔓';
+      toggle.setAttribute('aria-label', locked ? '解除关卡编号锁定' : '锁定关卡编号');
+      toggle.title = locked ? '解除锁定后可修改' : '锁定关卡编号';
+      warning.hidden = locked;
+    }
+
+    function validateRegistrationId(value, currentLevelId = null, context = 'create') {
+      const registrationId = normalizeRegistrationId(value);
+      const message = !registrationId
+        ? '关卡编号必须为 LeveL_数字'
+        : levels.some((level) => level.registrationId === registrationId && level.id !== currentLevelId)
+          ? '关卡编号已被使用'
+          : '';
+      const target = context === 'edit' ? elements.levelEditRegistrationError : elements.levelCreateRegistrationError;
+      target.textContent = message;
+      target.hidden = !message;
+      return message ? null : registrationId;
+    }
+
+    function resetCreateRegistrationId() {
+      elements.levelCreateRegistrationId.value = `LeveL_${nextRegistrationNumber}`;
+      elements.levelCreateRegistrationError.hidden = true;
+      updateRegistrationIdControl('create', true);
+    }
 
     function createVictoryAction() {
       return { id: `level-victory-action:${nextVictoryActionId++}`, type: '设置变量', variable: null, value: '' };
@@ -321,6 +384,7 @@
       elements.levelFileStatus.textContent = '尚未选择关卡文件';
       elements.levelFileStatus.classList.remove('is-ready');
       elements.confirmLevelFile.disabled = true;
+      resetCreateRegistrationId();
       renderVictoryActions('create');
     }
 
@@ -403,6 +467,9 @@
       elements.levelEditTitle.textContent = '编辑关卡';
       elements.levelEditName.textContent = level.name;
       elements.levelEditCurrentFile.textContent = `当前文件：${level.fileName}`;
+      elements.levelEditRegistrationId.value = level.registrationId;
+      elements.levelEditRegistrationError.hidden = true;
+      updateRegistrationIdControl('edit', true);
       resetPendingReplacement();
       renderVictoryActions('edit');
       if (!elements.levelEditDialog.open) elements.levelEditDialog.showModal();
@@ -416,10 +483,13 @@
     function saveEditingLevel() {
       const level = getEditingLevel();
       if (!level) return false;
+      const registrationId = validateRegistrationId(elements.levelEditRegistrationId.value, level.id, 'edit');
+      if (!registrationId) return false;
       const nextActions = normalizeVictoryActions(editingVictoryActions);
       const hasReplacement = Boolean(pendingReplacement?.isValid);
       const updated = Object.freeze({
         ...level,
+        registrationId,
         victoryActions: nextActions,
         ...(hasReplacement ? {
           name: pendingReplacement.name,
@@ -434,8 +504,9 @@
       levels = levels.map((entry) => entry.id === level.id ? updated : entry);
       if (hasReplacement && pendingReplacement?.sourceFile) sourceFilesByLevelId.set(level.id, pendingReplacement.sourceFile);
       renderLevelList();
+      const registrationChanged = level.registrationId !== updated.registrationId;
       onMutation?.(editHistoryBefore, {
-        historyLabel: hasReplacement ? `修改关卡 ${updated.name}` : `修改关卡胜利变量 ${level.name}`,
+        historyLabel: hasReplacement || registrationChanged ? `修改关卡 ${updated.name}` : `修改关卡胜利变量 ${level.name}`,
       });
       editHistoryBefore = null;
       dismissEditDialog();
@@ -476,11 +547,14 @@
 
     function addPendingFile() {
       if (!pendingFile?.isValid) return;
+      const registrationId = validateRegistrationId(elements.levelCreateRegistrationId.value, null, 'create');
+      if (!registrationId) return;
       // [DIY预留-关卡新增历史] 文件内容尚未解析，记录的只是会话内关卡条目及其名称。
       const historyBefore = captureHistory?.();
       const levelId = `level-${nextId++}`;
       const level = Object.freeze({
         id: levelId,
+        registrationId,
         name: pendingFile.name,
         fileName: pendingFile.fileName,
         // 新建关卡即保存差异；之后工程重新读取也不需要浏览器重新授权文件。
@@ -489,6 +563,7 @@
       });
       if (pendingFile.sourceFile) sourceFilesByLevelId.set(levelId, pendingFile.sourceFile);
       levels = [...levels, level];
+      nextRegistrationNumber = Math.max(nextRegistrationNumber, parseRegistrationNumber(registrationId) + 1);
       renderLevelList();
       closeCreateDialog();
       onMutation?.(historyBefore, { historyLabel: `新增关卡 ${level.name}` });
@@ -498,6 +573,7 @@
       return Object.freeze({
         levels: levels.map((level) => ({ ...level })),
         nextId,
+        nextRegistrationNumber,
         nextVictoryActionId,
       });
     }
@@ -538,6 +614,10 @@
       nextId = Number.isInteger(restoredNextId) && restoredNextId > 0
         ? Math.max(restoredNextId, getNextLevelId(levels))
         : getNextLevelId(levels);
+      const restoredNextRegistrationNumber = Number(snapshot?.nextRegistrationNumber);
+      nextRegistrationNumber = Number.isInteger(restoredNextRegistrationNumber) && restoredNextRegistrationNumber > 0
+        ? Math.max(restoredNextRegistrationNumber, getNextRegistrationNumber(levels))
+        : getNextRegistrationNumber(levels);
       const restoredNextVictoryActionId = Number(snapshot?.nextVictoryActionId);
       nextVictoryActionId = Number.isInteger(restoredNextVictoryActionId) && restoredNextVictoryActionId > 0
         ? restoredNextVictoryActionId : 1;
@@ -561,6 +641,12 @@
       });
       elements.levelFileInput.addEventListener('change', () => void setPendingFile(elements.levelFileInput.files));
       elements.confirmLevelFile.addEventListener('click', addPendingFile);
+      elements.toggleLevelCreateRegistrationLock.addEventListener('click', () => {
+        updateRegistrationIdControl('create', !elements.levelCreateRegistrationId.disabled);
+      });
+      elements.toggleLevelEditRegistrationLock.addEventListener('click', () => {
+        updateRegistrationIdControl('edit', !elements.levelEditRegistrationId.disabled);
+      });
       elements.addNewLevelVictoryAction.addEventListener('click', () => addVictoryAction('create'));
       elements.addLevelVictoryAction.addEventListener('click', () => addVictoryAction('edit'));
 

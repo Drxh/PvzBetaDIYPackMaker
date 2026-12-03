@@ -40,6 +40,23 @@ test('新增关卡弹窗选择或拖入关卡文件，新增分页保持禁用',
   assert.doesNotMatch(levelController, /localStorage|sessionStorage|indexedDB/);
 });
 
+test('新增和编辑关卡都显示默认锁定的稳定运行时编号，解除锁后才允许修改', () => {
+  const app = read('app.js');
+  assert.match(html, /id="levelCreateRegistrationId"[^>]*disabled/);
+  assert.match(html, /id="levelEditRegistrationId"[^>]*disabled/);
+  assert.match(html, /id="toggleLevelCreateRegistrationLock"/);
+  assert.match(html, /id="toggleLevelEditRegistrationLock"/);
+  assert.match(html, /此处是关卡唯一标识ID，请确认后再修改/);
+  assert.match(levelController, /const REGISTRATION_ID_PATTERN = \/\^LeveL_/);
+  assert.match(levelController, /nextRegistrationNumber/);
+  assert.match(levelController, /function validateRegistrationId/);
+  assert.match(levelController, /updateRegistrationIdControl\('create', !elements\.levelCreateRegistrationId\.disabled\)/);
+  assert.match(levelController, /updateRegistrationIdControl\('edit', !elements\.levelEditRegistrationId\.disabled\)/);
+  assert.match(app, /levelCreateRegistrationId: document\.querySelector\('#levelCreateRegistrationId'\)/);
+  assert.match(app, /levelEditRegistrationId: document\.querySelector\('#levelEditRegistrationId'\)/);
+  assert.match(css, /\.level-registration-field/);
+});
+
 test('切换关卡或弹窗页时隐藏资源搜索、资源列表与资源绑定，不创建关卡数据', () => {
   assert.match(controller, /function showLevelsPanel\(\)/);
   assert.match(controller, /function showPopupsPanel\(\)/);
@@ -95,7 +112,8 @@ test('关卡编辑只在保存时提交；取消会丢弃草稿与未选择变�
   assert.match(levelController, /function saveEditingLevel\(\)/);
   assert.match(levelController, /const nextActions = normalizeVictoryActions\(editingVictoryActions\)/);
   assert.match(levelController, /if \(JSON\.stringify\(level\) === JSON\.stringify\(updated\)\)/);
-  assert.match(levelController, /historyLabel: hasReplacement \? `修改关卡 \$\{updated\.name\}` : `修改关卡胜利变量 \$\{level\.name\}`/);
+  assert.match(levelController, /const registrationChanged = level\.registrationId !== updated\.registrationId/);
+  assert.match(levelController, /historyLabel: hasReplacement \|\| registrationChanged \? `修改关卡 \$\{updated\.name\}` : `修改关卡胜利变量 \$\{level\.name\}`/);
   assert.match(levelController, /edit\.dataset\.editLevel = level\.id/);
   assert.match(levelController, /elements\.levelReplacementFileInput\.click\(\)/);
   assert.match(levelController, /function closeEditDialog\(\) \{\s*dismissEditDialog\(\);\s*\}/);

@@ -21,6 +21,13 @@
     return JSON.stringify(String(value ?? ''));
   }
 
+  // [DIY导出-旧工程关卡编号兼容] registrationId 在新版工程中已持久化；
+  // 读取旧工程时按关卡列表位置生成同样的 LeveL_%d，保证 NewGame 与 LeveL 键一致。
+  function runtimeLevelRegistrationId(level, index) {
+    const value = String(level?.registrationId ?? '').trim();
+    return /^LeveL_[1-9]\d*$/u.test(value) ? value : `LeveL_${index + 1}`;
+  }
+
   // [DIY导出-运行时变量] 制作器快照把数值暂存为字符串；ExtraDIYList 则严格区分
   // bool / int / float。这里在导出边界一次性转换，绝不把编辑器内部字符串直接交给运行时。
   function runtimeVariableValue(entry) {
@@ -176,18 +183,20 @@
           continue;
         }
         if (action.type === '进入关卡') {
-          const level = project?.levels?.levels?.find((item) => item.id === action.levelId);
+          const levelIndex = (project?.levels?.levels ?? []).findIndex((item) => item.id === action.levelId);
+          const level = levelIndex < 0 ? null : project.levels.levels[levelIndex];
           if (!level) continue; // 编辑器允许空目标；导出时不生成失效运行时动作。
           const callbackName = `LevelWin_${actionName(level.id)}`;
           const victoryActions = (level.victoryActions ?? []).map((entry) => {
             const target = variableReference(project.variables, entry.variable);
             return target ? `SetData(${target}, ${String(entry.value ?? '0').trim() || '0'})` : null;
           }).filter(Boolean);
-          // 关卡特性预留：LeveL.<name>.Init 始终存在且初始为空，后续只在此处添加配置动作。
+          // 关卡特性预留：LeveL.<registrationId>.Init 始终存在且初始为空，后续只在此处添加配置动作。
           if (victoryActions.length) functions[callbackName] = victoryActions;
           output.push(`PlayingHookMenu(${quoteRuntimeName(scene.name)})`);
           output.push(`WinHookMenu(${quoteRuntimeName(scene.name)}, ${victoryActions.length ? `Function(${callbackName})` : 'null'})`);
-          output.push(`NewGame(${quoteRuntimeName(level.name)})`);
+          // 运行时使用固定登记号，不让关卡显示名改动影响已存在的存档与 Hook 注册。
+          output.push(`NewGame(${quoteRuntimeName(runtimeLevelRegistrationId(level, levelIndex))})`);
           continue;
         }
         // 弹出弹窗将在 MessageBox 导出阶段接入；此处绝不静默伪造运行时参数。
@@ -328,9 +337,10 @@
     const variables = exportVariables(project);
     const differenceBuilder = window.PvzBetaDIYMaker?.createNormalDiyDifferencePatches;
     if (typeof differenceBuilder !== 'function') throw new Error('默认 βdiy 差异模块未加载');
-    const levelFiles = (project?.levels?.levels ?? []).map((level) => {
+    const levelFiles = (project?.levels?.levels ?? []).map((level, index) => {
       const id = String(level.id);
       const name = String(level.name);
+      const registrationId = runtimeLevelRegistrationId(level, index);
       // 新工程已在选择关卡时持久化紧凑差异；旧工程才退回本会话 File 计算一次。
       const patches = Array.isArray(level.diyPatches)
         ? level.diyPatches
@@ -339,11 +349,11 @@
           if (!sourceBytes) throw new Error(`关卡“${name}”缺少已保存的 βdiy 差异，请在关卡编辑中重新选择一次文件后保存工程`);
           return differenceBuilder(sourceBytes);
         })();
-      return Object.freeze({ id, name, fileName: String(level.fileName ?? ''), patches });
+      return Object.freeze({ id, name, registrationId, fileName: String(level.fileName ?? ''), patches });
     });
     // LeveL.Feature 直接遵循 ExtraDIYList/PvzBetaHook 的真实注册格式：先恢复 NormalDIY，
     // 再逐段覆盖差异。Init 继续预留给后续关卡特性配置，本阶段必须为空。
-    const levels = Object.fromEntries(levelFiles.map((level) => [level.name, {
+    const levels = Object.fromEntries(levelFiles.map((level) => [level.registrationId, {
       Feature: { patches: level.patches },
       Init: [],
     }]));

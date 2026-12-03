@@ -42,7 +42,7 @@ function snapshot() {
       Data: [{ id: 'variable:shown', name: 'shown', type: 'bool', value: 'true' }],
       Config: [{ id: 'variable:locked', name: 'locked', type: 'bool', value: 'false' }],
     } },
-    levels: { levels: [{ id: 'level:one', name: '第一关', fileName: '第一关.βdiy', victoryActions: [{ variable: { scope: 'Save', id: 'variable:score' }, value: '9' }] }] },
+    levels: { levels: [{ id: 'level:one', name: '第一关', registrationId: 'LeveL_7', fileName: '第一关.βdiy', victoryActions: [{ variable: { scope: 'Save', id: 'variable:score' }, value: '9' }] }] },
   };
 }
 
@@ -69,15 +69,25 @@ test('进入关卡按当前场景安装回调，胜利变量进入 Function 且 
     'SetData(Save.score, 7)',
     'PlayingHookMenu("Page01")',
     'WinHookMenu("Page01", Function(LevelWin_level_one))',
-    'NewGame("第一关")',
+    'NewGame("LeveL_7")',
   ]));
   assert.equal(JSON.stringify(plan.runtimeJson.Function.LevelWin_level_one), JSON.stringify(['SetData(Save.score, 9)']));
-  assert.equal(JSON.stringify(plan.runtimeJson.LeveL.第一关.Init), JSON.stringify([]));
-  assert.equal(JSON.stringify(plan.runtimeJson.LeveL.第一关.Feature), JSON.stringify({ patches: [] }));
-  assert.equal(Object.hasOwn(plan.runtimeJson.LeveL.第一关, 'DiyFile'), false);
+  assert.equal(JSON.stringify(plan.runtimeJson.LeveL.LeveL_7.Init), JSON.stringify([]));
+  assert.equal(JSON.stringify(plan.runtimeJson.LeveL.LeveL_7.Feature), JSON.stringify({ patches: [] }));
+  assert.equal(Object.hasOwn(plan.runtimeJson.LeveL.LeveL_7, 'DiyFile'), false);
   assert.equal(JSON.stringify(plan.levels), JSON.stringify([{
-    id: 'level:one', name: '第一关', fileName: '第一关.βdiy', patches: [],
+    id: 'level:one', name: '第一关', registrationId: 'LeveL_7', fileName: '第一关.βdiy', patches: [],
   }]));
+});
+
+test('旧工程缺少关卡登记号时，NewGame 与 LeveL 都回退到同一个滚动编号', () => {
+  const api = loadExporter();
+  const value = snapshot();
+  delete value.levels.levels[0].registrationId;
+  const plan = createPlan(api, value);
+  const actions = plan.runtimeJson.Scenes.Page01['button:node'].button[11];
+  assert.ok(actions.includes('NewGame("LeveL_1")'));
+  assert.ok(Object.hasOwn(plan.runtimeJson.LeveL, 'LeveL_1'));
 });
 
 test('已保存的关卡差异可直接导出，不依赖本次会话保留的 File', () => {
@@ -85,7 +95,7 @@ test('已保存的关卡差异可直接导出，不依赖本次会话保留的 F
   const value = snapshot();
   value.levels.levels[0].diyPatches = [{ offset: 140, bytes: [1, 2, 3] }];
   const plan = api.createRuntimeJsonExportPlan(value, { levelDiyBytesById: new Map() });
-  assert.equal(JSON.stringify(plan.runtimeJson.LeveL.第一关.Feature.patches), JSON.stringify([{ offset: 140, bytes: [1, 2, 3] }]));
+  assert.equal(JSON.stringify(plan.runtimeJson.LeveL.LeveL_7.Feature.patches), JSON.stringify([{ offset: 140, bytes: [1, 2, 3] }]));
 });
 
 test('运行时变量按 ExtraDIYList 的 config / Save / Data 类型结构输出，且 config 固定为根首项', () => {

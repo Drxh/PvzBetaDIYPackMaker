@@ -204,6 +204,13 @@
           <button class="button-component-close" id="closeLevelEdit" type="button" aria-label="关闭">×</button>
         </header>
         <section class="level-edit-body">
+          <!-- [DIY关卡编号] 运行时注册名独立于显示名称；默认锁定，解除后才允许修改。 -->
+          <section class="level-registration-field">
+            <label for="levelEditRegistrationId">关卡编号</label>
+            <div><input id="levelEditRegistrationId" type="text" autocomplete="off" disabled /><button id="toggleLevelEditRegistrationLock" type="button" aria-label="解除关卡编号锁定">🔒</button></div>
+            <small id="levelEditRegistrationWarning" hidden>此处是关卡唯一标识ID，请确认后再修改</small>
+            <p id="levelEditRegistrationError" role="alert" hidden></p>
+          </section>
           <section class="level-edit-file">
             <b>关卡文件</b>
             <small id="levelEditCurrentFile"></small>
@@ -881,6 +888,13 @@
           <button type="button" role="tab" aria-selected="false" data-level-create-page="new" disabled title="新增关卡功能待开发">新增（待开发）</button>
         </div>
         <section class="level-create-page" data-level-create-page-content="file">
+          <!-- [DIY关卡编号] 新关卡按 LeveL_%d 单调登记，删除关卡后也不会复用编号。 -->
+          <section class="level-registration-field">
+            <label for="levelCreateRegistrationId">关卡编号</label>
+            <div><input id="levelCreateRegistrationId" type="text" autocomplete="off" disabled /><button id="toggleLevelCreateRegistrationLock" type="button" aria-label="解除关卡编号锁定">🔒</button></div>
+            <small id="levelCreateRegistrationWarning" hidden>此处是关卡唯一标识ID，请确认后再修改</small>
+            <p id="levelCreateRegistrationError" role="alert" hidden></p>
+          </section>
           <div class="level-file-drop" id="levelFileDrop">
             <b>拖入关卡文件</b>
             <small>或在文件资源管理器中选择一个关卡文件</small>

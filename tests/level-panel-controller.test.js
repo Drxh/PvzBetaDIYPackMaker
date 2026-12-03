@@ -31,14 +31,27 @@ test('关卡历史快照只保留可显示的会话条目', () => {
     id: 'level-2',
     name: '关卡二',
     fileName: '关卡二.βdiy',
+    registrationId: 'LeveL_1',
     victoryActions: [],
   }]);
+});
+
+test('旧工程会补齐滚动的 LeveL 编号，重复或无效编号不会进入运行时', () => {
+  const result = normalizeLevelSnapshot({
+    levels: [
+      { id: 'level-2', name: '旧关卡', registrationId: '' },
+      { id: 'level-3', name: '已有编号', registrationId: 'LeveL_5' },
+      { id: 'level-4', name: '重复编号', registrationId: 'LeveL_5' },
+    ],
+  });
+  assert.deepEqual(JSON.parse(JSON.stringify(result.map((entry) => entry.registrationId))), ['LeveL_1', 'LeveL_5', 'LeveL_6']);
 });
 
 test('关卡快照只保留设置变量类型的胜利后变量设置', () => {
   const result = normalizeLevelSnapshot({
     levels: [{
       id: 'level-3', name: '关卡三', fileName: '关卡三.βdiy',
+      registrationId: 'LeveL_3',
       victoryActions: [
         { id: 'victory-1', type: '设置变量', variable: { scope: 'Save', id: 'score' }, value: '6' },
         { id: 'victory-2', type: '设置场景', value: 'Page01' },
@@ -54,6 +67,7 @@ test('关卡快照保存相对默认 DIY 的差异段，而不保存完整文件
   const result = normalizeLevelSnapshot({
     levels: [{
       id: 'level-4', name: '差异关卡', fileName: '差异关卡.βdiy',
+      registrationId: 'LeveL_4',
       diyPatches: [{ offset: 140, bytes: [1, 2, 3] }],
     }],
   });
