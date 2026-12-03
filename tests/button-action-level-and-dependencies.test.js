@@ -57,6 +57,24 @@ test('弹出弹窗动作只可搜索并引用已完整保存的弹窗', () => {
   assert.match(css, /\.button-action-popup-search/);
 });
 
+test('弹出弹窗与场景跳转、进入关卡互斥，设置变量仍可并存', () => {
+  assert.match(actionUtils, /const hasPopup = actionTypes\.includes\('弹出弹窗'\)/);
+  assert.match(actionUtils, /const hasSceneOrLevel = actionTypes\.includes\('设置场景'\)/);
+  assert.match(actionUtils, /if \(actionType === '弹出弹窗'\) return !hasSceneOrLevel/);
+  assert.match(actionUtils, /return !hasPopup && !actionTypes\.includes\('设置场景'\) && !actionTypes\.includes\('进入关卡'\)/);
+  assert.match(app, /actionDraftUtils\.isActionTypeAvailable/);
+});
+
+test('动作类型菜单和变量、关卡、弹窗选择器打开时遮罩底层操作', () => {
+  assert.match(html, /id="buttonActionInteractionShield"/);
+  assert.match(app, /function syncButtonActionInteractionShield\(\)/);
+  assert.match(app, /!elements\.buttonActionPopupPicker\.hidden/);
+  assert.match(app, /elements\.buttonActionInteractionShield\.hidden = !isOpen/);
+  assert.match(css, /\.button-action-interaction-shield \{ position: absolute; z-index: 6;/);
+  assert.match(css, /\.button-action-variable-picker \{ z-index: 9; \}/);
+  assert.match(css, /\.button-action-type-menu \{ z-index: 9; \}/);
+});
+
 test('删除变量、场景、关卡和弹窗前扫描引用，确认后清理动作与条件体', () => {
   // getScenes() 只给场景菜单使用，依赖扫描必须读取所有场景的实际节点。
   assert.match(scenes, /function forEachNode\(callback, \{ excludeSceneId = null \} = \{\}\)/);

@@ -124,11 +124,66 @@ test('Config 变量导出保持制作器注册顺序，供 ExtraDIYList 配置�
   assert.equal(JSON.stringify(plan.runtimeJson.config.caption), JSON.stringify({ type: 'string', value: '后显示' }));
 });
 
-test('弹出弹窗尚未进入运行时映射时显式拒绝，不生成伪 MessageBox 参数', () => {
+test('弹出弹窗导出为单按钮 MessageBox，回调动作使用当前场景独立 Function', () => {
   const api = loadExporter();
   const value = snapshot();
   value.scenes.scenes[0].nodes[2].buttonActions = [{ type: '弹出弹窗', popupId: 'popup:one' }];
-  assert.throws(() => createPlan(api, value), /尚未接入运行时导出/);
+  value.popups = { popups: [{
+    id: 'popup:one', name: '提示', mode: 0, title: '标题', text: '正文',
+    single: { label: '确认', actions: [{ type: '设置变量', variable: { scope: 'Save', id: 'variable:score' }, value: '8' }] },
+    left: { label: '', actions: [] }, right: { label: '', actions: [] },
+  }] };
+  const plan = createPlan(api, value);
+  const actions = plan.runtimeJson.Scenes.Page01['button:node'].button[11];
+  assert.equal(JSON.stringify(actions), JSON.stringify([
+    'MessageBox(0, "标题", "正文", "确认", "", Function(Popup_scene_one_popup_one_single), null)',
+  ]));
+  assert.equal(JSON.stringify(plan.runtimeJson.Function.Popup_scene_one_popup_one_single), JSON.stringify(['SetData(Save.score, 8)']));
+  assert.equal(Object.hasOwn(plan.runtimeJson, 'Popups'), false);
+});
+
+test('双按钮弹窗保留左右独立回调，并允许回调继续弹出现有弹窗', () => {
+  const api = loadExporter();
+  const value = snapshot();
+  value.scenes.scenes[0].nodes[2].buttonActions = [{ type: '弹出弹窗', popupId: 'popup:two' }];
+  value.popups = { popups: [
+    { id: 'popup:one', name: '后续', mode: 0, title: '后续', text: '继续', single: { label: '好', actions: [] }, left: { label: '', actions: [] }, right: { label: '', actions: [] } },
+    { id: 'popup:two', name: '确认', mode: 1, title: '确认', text: '继续吗',
+      single: { label: '', actions: [] },
+      left: { label: '继续', actions: [{ type: '弹出弹窗', popupId: 'popup:one' }] },
+      right: { label: '取消', actions: [{ type: '设置变量', variable: { scope: 'Save', id: 'variable:score' }, value: '0' }] },
+    },
+  ] };
+  const plan = createPlan(api, value);
+  const actions = plan.runtimeJson.Scenes.Page01['button:node'].button[11];
+  assert.equal(JSON.stringify(actions), JSON.stringify([
+    'MessageBox(1, "确认", "继续吗", "继续", "取消", Function(Popup_scene_one_popup_two_left), Function(Popup_scene_one_popup_two_right))',
+  ]));
+  assert.equal(JSON.stringify(plan.runtimeJson.Function.Popup_scene_one_popup_two_left), JSON.stringify([
+    'MessageBox(0, "后续", "继续", "好", "", null, null)',
+  ]));
+  assert.equal(JSON.stringify(plan.runtimeJson.Function.Popup_scene_one_popup_two_right), JSON.stringify(['SetData(Save.score, 0)']));
+});
+
+test('弹出弹窗引用已删除的弹窗时拒绝导出', () => {
+  const api = loadExporter();
+  const value = snapshot();
+  value.scenes.scenes[0].nodes[2].buttonActions = [{ type: '弹出弹窗', popupId: 'popup:missing' }];
+  assert.throws(() => createPlan(api, value), /引用的弹窗不存在/);
+});
+
+test('弹出弹窗与进入关卡混用时拒绝导出，不能绕过动作编辑器限制', () => {
+  const api = loadExporter();
+  const value = snapshot();
+  value.scenes.scenes[0].nodes[2].buttonActions = [
+    { type: '弹出弹窗', popupId: 'popup:one' },
+    { type: '进入关卡', levelId: 'level:one' },
+  ];
+  value.popups = { popups: [{
+    id: 'popup:one', name: '提示', mode: 0, title: '标题', text: '正文',
+    single: { label: '确认', actions: [] }, left: { label: '', actions: [] }, right: { label: '', actions: [] },
+  }] };
+  assert.throws(() => createPlan(api, value), /弹出弹窗不能与设置场景或进入关卡同时使用/);
 });
 
 test('原生按钮底图保留 DDImage 地址，按钮文字才生成透明覆盖 PNG', () => {

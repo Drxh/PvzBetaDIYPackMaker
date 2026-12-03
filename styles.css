@@ -1158,3 +1158,11 @@ body.light .level-victory-action-delete:hover { border-color: #bd4b59 !important
 .system-font-startup-status { min-height: 18px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); background: var(--surface-2); }
 .system-font-startup-shell > footer { margin-top: 2px; }
 .system-font-startup-shell > footer button { min-width: 160px; }
+
+/* [DIY动作选择器遮罩] 选择器开启时遮住整个动作编辑器，只让最上层菜单或参数选择器接收点击。 */
+.button-action-shell { position: relative; }
+.button-action-interaction-shield { position: absolute; z-index: 6; inset: 0; background: transparent; }
+.button-action-interaction-shield[hidden] { display: none; }
+.button-action-header-tools { position: relative; z-index: 8; }
+.button-action-type-menu { z-index: 9; }
+.button-action-variable-picker { z-index: 9; }

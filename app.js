@@ -339,6 +339,7 @@ const elements = {
   buttonActionEditorDescription: document.querySelector('#buttonActionEditorDescription'),
   addButtonAction: document.querySelector('#addButtonAction'),
   buttonActionTypeMenu: document.querySelector('#buttonActionTypeMenu'),
+  buttonActionInteractionShield: document.querySelector('#buttonActionInteractionShield'),
   buttonActionPreviewList: document.querySelector('#buttonActionPreviewList'),
   buttonActionPreviewEmpty: document.querySelector('#buttonActionPreviewEmpty'),
   buttonActionPagination: document.querySelector('#buttonActionPagination'),
@@ -6064,6 +6065,7 @@ function restoreButtonActionSessionHistory(nextCursor) {
   elements.buttonActionVariablePicker.hidden = true;
   elements.buttonActionLevelPicker.hidden = true;
   elements.buttonActionPopupPicker.hidden = true;
+  syncButtonActionInteractionShield();
   renderButtonActionPreview();
   return true;
 }
@@ -6221,6 +6223,18 @@ function renderButtonActionPreview() {
 function closeButtonActionTypeMenu() {
   elements.buttonActionTypeMenu.hidden = true;
   elements.addButtonAction.setAttribute('aria-expanded', 'false');
+  syncButtonActionInteractionShield();
+}
+
+// [DIY动作选择器遮罩] 参数选择器和新增动作菜单都属于当前动作窗口的前景层；
+// 浮层存在时用透明遮罩截断其余区域的鼠标事件，防止用户误改或关闭底层草稿。
+function syncButtonActionInteractionShield() {
+  if (!elements.buttonActionInteractionShield) return;
+  const isOpen = !elements.buttonActionTypeMenu.hidden
+    || !elements.buttonActionVariablePicker.hidden
+    || !elements.buttonActionLevelPicker.hidden
+    || !elements.buttonActionPopupPicker.hidden;
+  elements.buttonActionInteractionShield.hidden = !isOpen;
 }
 
 function getButtonActionValidationError() {
@@ -6392,6 +6406,7 @@ function finishButtonActionEditorSession() {
     elements.buttonActionVariablePicker.hidden = true;
     elements.buttonActionLevelPicker.hidden = true;
     elements.buttonActionPopupPicker.hidden = true;
+    syncButtonActionInteractionShield();
     return;
   }
   const node = getNode(session.nodeId);
@@ -6405,6 +6420,7 @@ function finishButtonActionEditorSession() {
   elements.buttonActionVariablePicker.hidden = true;
   elements.buttonActionLevelPicker.hidden = true;
   elements.buttonActionPopupPicker.hidden = true;
+  syncButtonActionInteractionShield();
   if (node) syncButtonActionSummary(node);
   recordProjectHistoryFromSnapshot(session.historyBefore, { historyLabel: `修改按钮动作 ${node?.name || '未命名'}` });
 }
@@ -6472,6 +6488,7 @@ function openButtonActionVariablePicker(actionId) {
   elements.buttonActionVariableSearch.value = '';
   renderButtonActionVariablePicker();
   elements.buttonActionVariablePicker.hidden = false;
+  syncButtonActionInteractionShield();
   queueMicrotask(() => elements.buttonActionVariableSearch.focus());
 }
 
@@ -6484,6 +6501,7 @@ function selectButtonActionVariable(scope, variableId) {
   commitButtonActionDraft();
   elements.buttonActionVariablePicker.hidden = true;
   activeButtonActionVariableId = null;
+  syncButtonActionInteractionShield();
 }
 
 function renderButtonActionLevelPicker() {
@@ -6521,6 +6539,7 @@ function openButtonActionLevelPicker(actionId) {
   elements.buttonActionLevelSearch.value = '';
   renderButtonActionLevelPicker();
   elements.buttonActionLevelPicker.hidden = false;
+  syncButtonActionInteractionShield();
   queueMicrotask(() => elements.buttonActionLevelSearch.focus());
 }
 
@@ -6532,6 +6551,7 @@ function selectButtonActionLevel(levelId) {
   commitButtonActionDraft();
   elements.buttonActionLevelPicker.hidden = true;
   activeButtonActionLevelId = null;
+  syncButtonActionInteractionShield();
 }
 
 // [DIY新增-弹窗动作搜索] 复用动作窗口中的浮层结构，列出当前会话已完整保存的弹窗。
@@ -6572,6 +6592,7 @@ function openButtonActionPopupPicker(actionId) {
   elements.buttonActionPopupSearch.value = '';
   renderButtonActionPopupPicker();
   elements.buttonActionPopupPicker.hidden = false;
+  syncButtonActionInteractionShield();
   queueMicrotask(() => elements.buttonActionPopupSearch.focus());
 }
 
@@ -6583,6 +6604,7 @@ function selectButtonActionPopup(popupId) {
   commitButtonActionDraft();
   elements.buttonActionPopupPicker.hidden = true;
   activeButtonActionPopupId = null;
+  syncButtonActionInteractionShield();
 }
 
 function createButtonActionVariable(scope) {
@@ -7856,22 +7878,27 @@ function attachEvents() {
     if (event.target.closest('#closeButtonActionVariablePicker')) {
       elements.buttonActionVariablePicker.hidden = true;
       activeButtonActionVariableId = null;
+      syncButtonActionInteractionShield();
       return;
     }
     if (event.target.closest('#closeButtonActionLevelPicker')) {
       elements.buttonActionLevelPicker.hidden = true;
       activeButtonActionLevelId = null;
+      syncButtonActionInteractionShield();
       return;
     }
     if (event.target.closest('#closeButtonActionPopupPicker')) {
       elements.buttonActionPopupPicker.hidden = true;
       activeButtonActionPopupId = null;
+      syncButtonActionInteractionShield();
       return;
     }
     if (event.target.closest('#addButtonAction')) {
       const nextHidden = !elements.buttonActionTypeMenu.hidden;
       elements.buttonActionTypeMenu.hidden = nextHidden;
       elements.addButtonAction.setAttribute('aria-expanded', String(!nextHidden));
+      syncButtonActionInteractionShield();
+      return;
     }
     const buttonActionType = event.target.closest('[data-button-action-type]');
     if (buttonActionType) {

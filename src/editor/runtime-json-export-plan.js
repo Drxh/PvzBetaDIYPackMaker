@@ -135,6 +135,9 @@
     const resources = [];
     const functions = {};
     const nativeResourceGroups = new Set();
+    // [DIY导出-弹窗索引] 弹窗只在编辑器会话快照中保存；导出时按 ID 解析为 MessageBox，
+    // 不额外发明运行时 Popups 键，确保 ExtraDIYList 只消费已有的 Function 与动作字符串。
+    const popupById = new Map((project?.popups?.popups ?? []).map((popup) => [String(popup?.id ?? ''), popup]));
     let nextResourceId = Math.max(1, Math.trunc(asFiniteNumber(resourceIdStart, RUNTIME_RESOURCE_ID_START)));
 
     function registerTransparentResource(key, task) {
@@ -174,7 +177,40 @@
       return { source: `Image(${resourceId})`, baked: true };
     }
 
+    // [DIY导出-弹窗回调] 每个“场景 + 弹窗 + 按钮”使用独立 Function，保证同一弹窗从不同场景
+    // 发起后，“进入关卡”的 PlayingHookMenu / WinHookMenu 仍能回到正确场景。
+    function compilePopupCallback(popup, slot, scene) {
+      const actions = Array.isArray(popup?.[slot]?.actions) ? popup[slot].actions : [];
+      if (!actions.length) return 'null';
+      const callbackName = `Popup_${actionName(scene?.id)}_${actionName(popup.id)}_${slot}`;
+      if (Object.hasOwn(functions, callbackName)) return `Function(${callbackName})`;
+      // 先登记空函数以允许弹窗回调互相引用；完成后再替换为实际动作数组。
+      functions[callbackName] = [];
+      functions[callbackName] = compileActions(actions, scene);
+      return `Function(${callbackName})`;
+    }
+
+    function compilePopupMessageBox(popup, scene) {
+      const mode = Number(popup?.mode) === 1 ? 1 : 0;
+      const title = quoteRuntimeName(popup?.title ?? '');
+      const text = quoteRuntimeName(popup?.text ?? '');
+      if (mode === 0) {
+        const left = quoteRuntimeName(popup?.single?.label ?? '');
+        return `MessageBox(0, ${title}, ${text}, ${left}, "", ${compilePopupCallback(popup, 'single', scene)}, null)`;
+      }
+      const left = quoteRuntimeName(popup?.left?.label ?? '');
+      const right = quoteRuntimeName(popup?.right?.label ?? '');
+      return `MessageBox(1, ${title}, ${text}, ${left}, ${right}, ${compilePopupCallback(popup, 'left', scene)}, ${compilePopupCallback(popup, 'right', scene)})`;
+    }
+
     function compileActions(actions, scene) {
+      const actionTypes = (Array.isArray(actions) ? actions : []).map((action) => action?.type);
+      // [DIY弹窗动作互斥-导出兜底] 旧工程或被手工修改的会话数据不能绕过编辑器限制，
+      // 因为 MessageBox 与场景跳转/开局的执行时机互相冲突。
+      if (actionTypes.includes('弹出弹窗')
+        && (actionTypes.includes('设置场景') || actionTypes.includes('设置默认场景') || actionTypes.includes('进入关卡'))) {
+        throw new Error('弹出弹窗不能与设置场景或进入关卡同时使用');
+      }
       const output = [];
       for (const action of Array.isArray(actions) ? actions : []) {
         if (!action?.type) continue;
@@ -210,8 +246,11 @@
           output.push(`NewGame(${quoteRuntimeName(runtimeLevelRegistrationId(level, levelIndex))})`);
           continue;
         }
-        // 弹出弹窗将在 MessageBox 导出阶段接入；此处绝不静默伪造运行时参数。
-        if (action.type === '弹出弹窗') throw new Error('弹出弹窗动作尚未接入运行时导出');
+        if (action.type === '弹出弹窗') {
+          const popup = popupById.get(String(action.popupId ?? ''));
+          if (!popup) throw new Error('弹出弹窗动作引用的弹窗不存在');
+          output.push(compilePopupMessageBox(popup, scene));
+        }
       }
       return output;
     }

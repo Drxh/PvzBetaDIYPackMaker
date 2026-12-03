@@ -49,9 +49,16 @@
 
   function isActionTypeAvailable(actions, actionType) {
     const actionTypes = (Array.isArray(actions) ? actions : []).map((action) => action?.type);
-    if (actionType === '设置默认场景') return !actionTypes.includes(actionType);
+    // [DIY弹窗动作互斥] 弹窗停留在当前 Scene，不能与场景跳转或进入关卡放进同一动作链。
+    // “设置变量”不在此限制内，允许先改变量再弹窗或从弹窗回调改变量。
+    const hasPopup = actionTypes.includes('弹出弹窗');
+    const hasSceneOrLevel = actionTypes.includes('设置场景')
+      || actionTypes.includes('设置默认场景')
+      || actionTypes.includes('进入关卡');
+    if (actionType === '弹出弹窗') return !hasSceneOrLevel;
+    if (actionType === '设置默认场景') return !hasPopup && !actionTypes.includes(actionType);
     if (actionType === '设置场景' || actionType === '进入关卡') {
-      return !actionTypes.includes('设置场景') && !actionTypes.includes('进入关卡');
+      return !hasPopup && !actionTypes.includes('设置场景') && !actionTypes.includes('进入关卡');
     }
     return true;
   }

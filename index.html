@@ -289,6 +289,8 @@
     <!-- [DIY预留-按钮混合动作] 这里只保存编辑器内的动作草稿；运行时语义与导出 JSON 尚未定义，不能将这些临时字段当作协议。 -->
     <dialog class="button-action-dialog" id="buttonActionEditorDialog" aria-labelledby="buttonActionEditorTitle">
       <section class="button-action-shell">
+<!-- [DIY动作选择器遮罩] 选择动作参数期间拦截窗口内其余点击，避免浮层下方的动作、关闭按钮被点穿。 -->
+<div class="button-action-interaction-shield" id="buttonActionInteractionShield" hidden aria-hidden="true"></div>
         <header>
           <div><h2 id="buttonActionEditorTitle">点击动作</h2><p id="buttonActionEditorDescription">按钮被点击后按顺序执行</p></div>
           <div class="button-action-header-tools">
@@ -1108,7 +1110,7 @@
     <!-- [DIY新增-关卡面板] 目录拖入检测和关卡临时列表独立管理，不写入工程 JSON。 -->
     <script src="src/editor/level-panel-controller.js?v=20261201-120600"></script>
     <!-- [DIY新增-弹窗 UI 会话] 独立保存弹窗草稿；本阶段不接入工程文件或运行时 MessageBox。 -->
-    <script src="src/editor/action-draft-utils.js?v=20261130-8"></script>
+    <script src="src/editor/action-draft-utils.js?v=20261203-popup-exclusive-1"></script>
     <script src="src/editor/popup-library.js?v=20261201-120600"></script>
     <script src="src/editor/popup-panel-controller.js?v=20261201-120600"></script>
     <script src="src/editor/font-component-library.js?v=20261124-005640"></script>
@@ -1133,7 +1135,7 @@
     <!-- [DIY导出-默认 βdiy 差异] 从 Hook 的 NormalDIY 基线计算逐段补丁，绝不缓存完整关卡文件。 -->
     <script src="src/editor/runtime-default-diy-diff.js?v=20261201-1"></script>
     <!-- [DIY导出-运行时计划] 仅生成 ExtraDIYList JSON 与透明贴图任务；不修改工程文件格式。 -->
-    <script src="src/editor/runtime-json-export-plan.js?v=20261201-1"></script>
+    <script src="src/editor/runtime-json-export-plan.js?v=20261203-popup-messagebox-1"></script>
     <!-- [DIY导出-透明贴图] 将运行时计划中的文字、形状和按钮复合层输出为透明 PNG。 -->
     <script src="src/editor/runtime-transparent-rasterizer.js?v=20261201-1"></script>
     <!-- [DIY导出-ZIP] 打包本阶段的运行时 JSON 与导出贴图，不接入 DLL。 -->
