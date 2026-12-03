@@ -1,0 +1,13 @@
+/* 使用主题变量，深色/浅色均保留可读文字及原生文本选择。 */
+.project-ai-prompt-dialog { width: min(920px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 20px; border: 1px solid var(--line-bright); border-radius: 12px; color: var(--text); background: var(--surface-1); box-shadow: 0 20px 70px var(--shadow); }
+.project-ai-prompt-dialog::backdrop { background: rgba(0, 0, 0, .6); }
+.project-ai-prompt-dialog header, .project-ai-prompt-dialog footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.project-ai-prompt-dialog h2 { margin: 0; font-size: 18px; }
+.project-ai-prompt-dialog p { color: var(--muted); }
+.project-ai-prompt-dialog textarea { display: block; width: 100%; height: min(58dvh, 560px); min-height: 120px; margin: 16px 0; padding: 12px; resize: none; border: 1px solid var(--line-bright); border-radius: 6px; color: var(--text); background: var(--surface-2); font: 13px/1.65 Consolas, 'Microsoft YaHei', monospace; }
+.project-ai-prompt-dialog button { flex-shrink: 0; padding: 8px 14px; border: 1px solid var(--line-bright); border-radius: 6px; color: var(--text); background: var(--surface-3); }
+.project-ai-prompt-dialog button:disabled { opacity: .65; cursor: wait; }
+.project-ai-prompt-dialog :focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 2px; }
+body.light .project-ai-prompt-dialog { color: var(--text); background: var(--surface-1); }
+body.light .project-ai-prompt-dialog textarea, body.light .project-ai-prompt-dialog button { color: var(--text); border-color: var(--line-bright); }
+@media (max-width: 600px) { .project-ai-prompt-dialog { padding: 12px; } .project-ai-prompt-dialog footer { align-items: flex-start; flex-direction: column; } }

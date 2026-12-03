@@ -35,6 +35,9 @@
 | `project-history-restore.js` | 从历史快照恢复模块状态并重新取得场景引用 |
 | `project-history-resource-refresh.js` | 历史导航中的资源面板差异刷新，保护原生资源 DOM |
 | `project-font-resolver.js` | 工程读取后的字体缺失检查与系统/自定义字体解析 |
+| `project-ai-prompt-controller.js` / `project-ai-prompt.css` | 独立提示词弹窗、一键复制与失败时选区回退，不修改工程状态 |
+
+提示词内容以 `docs/AI_PROJECT_PROMPT.md` 为审核与维护源；修改后运行 `node tools/sync-project-ai-prompt.cjs` 生成 `project-ai-prompt-content.js`，支持直接打开本地页面。静态测试保证弹窗文本与 Markdown 一致。
 
 工程文件必须排除历史记录、DOM 状态、`FileSystemHandle`、Blob/Object URL 和本地原生资源绑定。弹窗目前是会话 UI：完整保存后会进入当前会话历史快照，但**不得**加入 `project-file-controller.js` 或 `.pvzdiyproject.json`，直到后续需求明确授权其工程格式和运行时语义。任何新增功能先判断：它是否属于工程内容；若是，再在后续需求明确后接入快照与工程文件；若否，不得写入它们。
 

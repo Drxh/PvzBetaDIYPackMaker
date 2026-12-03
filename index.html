@@ -11,6 +11,7 @@
     <!-- <link rel="stylesheet" href="styles.css?v=20261123-172200" /> -->
   <!-- [DIY新增-图层拖放与文件夹样式] 当前样式包含图层拖放反馈和文件夹操作控件。 -->
   <link rel="stylesheet" href="styles.css?v=20261203-package-id-compact-1" />
+  <link rel="stylesheet" href="src/editor/project-ai-prompt.css?v=20261203-2" />
   </head>
   <body>
     <main class="app-shell">
@@ -18,6 +19,7 @@
         <div class="brand"><span class="brand-mark">β</span><span>DIY Pack Maker</span><small>Scenes 编辑器</small></div>
         <div class="project-name"><span class="project-display-name" id="projectDisplayName">未命名 DIY 包</span><button class="project-info-button" id="editProjectInfo" type="button">修改主要信息</button></div>
         <div class="top-actions">
+          <button class="toolbar-button" id="openProjectAiPrompt" type="button" aria-haspopup="dialog" aria-controls="projectAiPromptDialog">提示词</button>
           <button class="toolbar-button" id="newProject" type="button">新建工程</button>
           <button class="toolbar-button" id="saveProject" type="button">保存工程</button>
           <button class="toolbar-button" id="openProject" type="button">读取工程</button>
@@ -183,10 +185,16 @@
     <section class="project-home" id="projectHome" hidden aria-label="工程主页">
       <div class="project-home-shell">
         <div class="project-home-brand"><span class="brand-mark">β</span><div><b>DIY Pack Maker</b><small>工程主页</small></div></div>
-        <div class="project-home-actions"><button id="projectHomeNew" class="primary" type="button">新建工程</button><button id="projectHomeOpen" type="button">读取工程</button></div>
+        <div class="project-home-actions"><button id="projectHomeAiPrompt" type="button" aria-haspopup="dialog" aria-controls="projectAiPromptDialog">提示词</button><button id="projectHomeNew" class="primary" type="button">新建工程</button><button id="projectHomeOpen" type="button">读取工程</button></div>
         <section class="project-home-recent"><h1>最近工程</h1><div id="projectHomeRecentList" class="project-home-recent-list" aria-live="polite"></div></section>
       </div>
     </section>
+    <dialog class="project-ai-prompt-dialog" id="projectAiPromptDialog" aria-labelledby="projectAiPromptTitle" aria-describedby="projectAiPromptDescription">
+      <header><h2 id="projectAiPromptTitle">AI 工程生成提示词</h2><button id="closeProjectAiPrompt" type="button" aria-label="关闭提示词">关闭</button></header>
+      <p id="projectAiPromptDescription">复制提示词并附上需求即可生成工程 JSON；附上已有工程，还可批量修改 UI、按钮子控件和变量。</p>
+      <textarea id="projectAiPromptText" readonly spellcheck="false" aria-label="可复制的完整提示词"></textarea>
+      <footer><p id="projectAiPromptStatus" role="status" aria-live="polite"></p><button id="copyProjectAiPrompt" type="button">复制提示词</button></footer>
+    </dialog>
     <dialog class="resource-dialog" id="resourceDialog">
       <form method="dialog">
         <h2>绑定本地游戏资源</h2>
@@ -1147,6 +1155,8 @@
     <script src="src/editor/dll-export-menu-controller.js?v=20261203-package-id-lock-1"></script>
   <!-- [DIY修复-工程信息保存缓存] 主要信息窗口依赖 app.js 的保存事件；每次修改该逻辑必须更新版本，
        避免 file:// 页面沿用旧脚本而出现“窗口是新的、保存行为却是旧的”。 -->
+  <script src="src/editor/project-ai-prompt-content.js?v=20261203-2"></script>
+  <script src="src/editor/project-ai-prompt-controller.js?v=20261203-2"></script>
   <script src="app.js?v=20261203-recent-permission-2"></script>
   </body>
 </html>
