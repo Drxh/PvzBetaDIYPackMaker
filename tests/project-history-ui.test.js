@@ -151,7 +151,7 @@ test('工程信息窗口的保存只提交信息历史，不能触发工程文�
   assert.match(body, /closeProjectSettings\(\);/);
   assert.doesNotMatch(html, /id="projectSettingsIconHint"/);
   // 主要信息保存逻辑在 app.js：更新功能后必须刷新 file:// 页面的脚本缓存。
-  assert.match(html, /app\.js\?v=20261203-package-id-lock-1/);
+  assert.match(html, /app\.js\?v=20261203-recent-permission-2/);
 });
 
 test('另存为文件名不能覆盖工程 JSON 的 meta.name 或顶部工程名称', () => {

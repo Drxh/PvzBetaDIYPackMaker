@@ -1069,7 +1069,7 @@
     <script src="src/resources/resource-manifest.js?v=20261110-8"></script>
     <script src="src/resources/local-resource-binding.js?v=20261125-155500"></script>
     <script src="src/resources/resource-binding-store.js?v=20261202-project-home-1"></script>
-    <script src="src/resources/project-recent-store.js?v=20261203-external-recent-bridge-1"></script>
+    <script src="src/resources/project-recent-store.js?v=20261203-recent-permission-2"></script>
     <script src="src/resources/custom-asset-library.js?v=20261127-101500"></script>
     <!-- 矩形 SVG 修复内部非等比映射；保留旧缓存引用。 -->
     <!-- <script src="src/resources/shape-asset-library.js?v=20261113-1"></script> -->
@@ -1131,7 +1131,7 @@
   <script src="src/editor/project-history-state.js?v=20261124-030300"></script>
   <!-- [DIY工程文件] 仅保存浏览器制作器工程，不定义 DLL 或运行时 JSON。 -->
   <script src="src/editor/project-file-controller.js?v=20261203-project-name-1"></script>
-  <script src="src/editor/project-home-controller.js?v=20261203-cached-project-1"></script>
+  <script src="src/editor/project-home-controller.js?v=20261203-recent-permission-2"></script>
     <!-- [DIY导出-默认 βdiy 差异] 从 Hook 的 NormalDIY 基线计算逐段补丁，绝不缓存完整关卡文件。 -->
     <script src="src/editor/runtime-default-diy-diff.js?v=20261201-1"></script>
     <!-- [DIY导出-运行时计划] 仅生成 ExtraDIYList JSON 与透明贴图任务；不修改工程文件格式。 -->
@@ -1147,6 +1147,6 @@
     <script src="src/editor/dll-export-menu-controller.js?v=20261203-package-id-lock-1"></script>
   <!-- [DIY修复-工程信息保存缓存] 主要信息窗口依赖 app.js 的保存事件；每次修改该逻辑必须更新版本，
        避免 file:// 页面沿用旧脚本而出现“窗口是新的、保存行为却是旧的”。 -->
-  <script src="app.js?v=20261203-package-id-lock-1"></script>
+  <script src="app.js?v=20261203-recent-permission-2"></script>
   </body>
 </html>

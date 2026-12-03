@@ -12,7 +12,7 @@ DIY 包制作器的网页原型。当前提供 Scenes 的图形编辑器式界�
 
 制作器现已支持独立工程文件 `.pvzdiyproject.json` 的保存与读取；工程文件包含可编辑的 Scenes、变量、控件、形状、自定义贴图和关卡会话数据，但不保存撤回历史、浏览器临时 UI 状态或本地原生资源绑定。DLL 导出仍是独立的后续工作。
 
-“最近工程”默认复用浏览器 IndexedDB；若制作器以 `file://` 直接打开，应运行 `tools/DIYPackMakerRecentStore` 中的本地桥。它只监听 `127.0.0.1`，并将可恢复的工程快照保存到 `%TEMP%\\PvzBetaDIYPackMaker\\recent-projects.json`，从而跨浏览器重启显示最近工程。构建与启动方式见该目录的 [README](tools/DIYPackMakerRecentStore/README.md)。
+“最近工程”会同时保存文件句柄和工程快照；浏览器重启导致文件授权失效时，点击记录会尝试重新授权，失败则使用快照，首页不会误删记录。以 `file://` 使用时请通过根目录 `RunDIYPackMaker.cmd` 打开：它先启动或复用本地缓存桥，确认可用后再打开网页。仅双击 `index.html` 不会启动缓存桥，无法保证 `file://` 站点存储跨重启保留。桥只监听 `127.0.0.1`，缓存位于 `%TEMP%\\PvzBetaDIYPackMaker\\recent-projects.json`。构建与启动方式见该目录的 [README](tools/DIYPackMakerRecentStore/README.md)。
 
 完整的当前模块边界、数据归属与后续功能接入点见 [docs/DIYPackMaker_Architecture.md](docs/DIYPackMaker_Architecture.md)。新增功能前必须先确认它是否属于工程内容、是否应进入历史快照；未经明确要求不得提前改动工程 JSON 或 DLL 导出格式。
 

@@ -15,6 +15,7 @@ const {
   saveResourceBinding,
   listRecentProjects,
   saveRecentProject,
+  resolveRecentProject,
   removeRecentProject,
   createCustomAssetLibrary,
   createShapeAssetLibrary,
@@ -833,22 +834,9 @@ const projectHomeController = createProjectHomeController({
   onNew: () => openProjectSettings('new'),
   onOpen: () => { void openProjectPicker(); },
   onOpenRecent: async (entry) => {
-    if (entry.handle) {
-      const file = await entry.handle.getFile();
-      pendingProjectFileHandle = entry.handle;
-      void requestProjectLoad(file);
-      return true;
-    }
-    if (!entry.cachedDocument) throw new Error('最近工程缓存无效');
-    // [DIY工程主页-缓存读取] readProjectFile 只需要 name/text；不伪造 File 或路径，
-    // 避免浏览器安全模型把缓存恢复误判为用户磁盘文件访问。
-    const cachedText = JSON.stringify(entry.cachedDocument);
-    const cachedFile = {
-      name: `${String(entry.name || '未命名工程')}.pvzdiyproject.json`,
-      text: async () => cachedText,
-    };
-    pendingProjectFileHandle = null;
-    void requestProjectLoad(cachedFile);
+    const { file, handle } = await resolveRecentProject(entry);
+    pendingProjectFileHandle = handle;
+    void requestProjectLoad(file);
     return true;
   },
 });

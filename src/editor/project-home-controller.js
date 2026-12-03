@@ -12,22 +12,8 @@
       list.replaceChildren();
       let entries = [];
       try { entries = await listRecentProjects?.() ?? []; } catch { entries = []; }
-      // 主页打开时先验证历史句柄。文件已删除、权限被撤销的记录会移除；
-      // 没有句柄的记录来自本机工程缓存，仍可在浏览器重启后直接恢复。
-      const availableEntries = [];
-      for (const entry of entries) {
-        if (!entry.handle && entry.cachedDocument) {
-          availableEntries.push(entry);
-          continue;
-        }
-        try {
-          await entry.handle?.getFile?.();
-          availableEntries.push(entry);
-        } catch {
-          await removeRecentProject?.(entry.id);
-        }
-      }
-      entries = availableEntries;
+      // 重启后句柄权限可能处于 prompt；这里只展示，点击时才授权或恢复快照。
+      entries = entries.filter((entry) => entry?.handle || entry?.cachedDocument);
       if (!entries.length) {
         const empty = document.createElement('p');
         empty.className = 'project-home-empty';
@@ -50,9 +36,9 @@
           try {
             const opened = await onOpenRecent?.(entry);
             if (opened) close();
-          } catch {
-            await removeRecentProject?.(entry.id);
-            await renderRecentProjects();
+          } catch (error) {
+            // 权限失败、取消或临时读取错误都不代表工程已删除，保留记录供重试。
+            row.querySelector('small').textContent = `读取失败：${error?.message || '请重新尝试或读取工程文件'}`;
           } finally { row.disabled = false; }
         });
         list.append(row);

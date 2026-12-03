@@ -37,10 +37,10 @@
     return new Promise((resolve, reject) => {
       const transaction = database.transaction(storeName, mode);
       const request = action(transaction.objectStore(storeName));
-      request.onsuccess = () => resolve(request.result);
+      // 请求成功不代表事务已落盘；等提交完成再报告保存成功。
       request.onerror = () => reject(request.error);
-      transaction.oncomplete = () => database.close();
-      transaction.onerror = () => reject(transaction.error);
+      transaction.oncomplete = () => { database.close(); resolve(request.result); };
+      transaction.onerror = transaction.onabort = () => { database.close(); reject(transaction.error); };
     });
   }
 
@@ -112,8 +112,8 @@
     const entry = {
       id,
       handle: validHandle,
-      // IndexedDB 优先复用句柄；外部桥始终保存 JSON 快照，才能跨 file:// 浏览器重启恢复。
-      cachedDocument: validHandle ? null : projectDocument,
+      // 文件权限在浏览器重启后可能变为 prompt；有句柄也必须保存快照。
+      cachedDocument: projectDocument,
       name: String(name || validHandle?.name || '未命名工程'),
       createdAt: String(createdAt || new Date().toISOString()),
       updatedAt: new Date().toISOString(),
@@ -142,9 +142,36 @@
     return Boolean(indexed || external);
   }
 
+  // 仅在用户点击最近工程时访问文件或请求权限；首页列举不应消耗授权或删除记录。
+  async function resolveRecentProject(entry) {
+    let fileError = null;
+    if (entry?.handle) {
+      try {
+        const handle = entry.handle;
+        if (typeof handle.queryPermission === 'function') {
+          let permission = await handle.queryPermission({ mode: 'read' });
+          if (permission === 'prompt' && typeof handle.requestPermission === 'function') {
+            permission = await handle.requestPermission({ mode: 'read' });
+          }
+          if (permission !== 'granted') throw new Error('尚未获得工程文件读取权限');
+        }
+        return { file: await handle.getFile(), handle };
+      } catch (error) { fileError = error; }
+    }
+    if (entry?.cachedDocument) {
+      const cachedText = JSON.stringify(entry.cachedDocument);
+      return {
+        file: { name: `${String(entry.name || '未命名工程')}.pvzdiyproject.json`, text: async () => cachedText },
+        handle: null,
+      };
+    }
+    throw fileError || new Error('最近工程缓存无效，请重新读取工程文件');
+  }
+
   window.PvzBetaDIYMaker = Object.assign(window.PvzBetaDIYMaker ?? {}, {
     listRecentProjects,
     saveRecentProject,
     removeRecentProject,
+    resolveRecentProject,
   });
 })();
