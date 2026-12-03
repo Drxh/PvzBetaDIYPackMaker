@@ -158,6 +158,17 @@
             <div class="ddimage-preview" id="ddImagePreview"><span>等待本地资源检查</span></div>
             <small class="ddimage-info" id="ddImageInfo">DDImage 图像预览</small>
           </div>
+            <!-- [DIY新增-文字节点样式] 画布文字的独立副本在属性栏直接编辑，不只依赖资源编辑窗口。 -->
+            <div class="property-group" id="nodeTextStyleProperties" hidden>
+            <h3>文字样式</h3>
+            <label>文字内容<textarea id="nodeTextContent" rows="3" maxlength="240" spellcheck="false"></textarea></label>
+            <div class="coordinate-grid"><label>字号<input id="nodeTextSize" type="number" min="1" max="240" /></label><label>字重<select id="nodeTextWeight"><option value="50">细体</option><option value="400">常规</option><option value="700">粗体</option></select></label></div>
+            <label class="image-aspect-toggle"><input id="nodeTextItalic" type="checkbox" /> 倾斜</label>
+            <div class="coordinate-grid"><label>水平对齐<select id="nodeTextAlign"><option value="left">左对齐</option><option value="center">居中</option><option value="right">右对齐</option></select></label><label>垂直对齐<select id="nodeTextVerticalAlign"><option value="start">顶部</option><option value="center">居中</option><option value="end">底部</option></select></label></div>
+            <label>文字颜色<input id="nodeTextColor" type="color" value="#ffffff" /></label>
+            <label class="image-aspect-toggle"><input id="nodeTextStrokeEnabled" type="checkbox" /> 启用描边</label><div class="coordinate-grid" id="nodeTextStrokeFields" hidden><label>描边颜色<input id="nodeTextStrokeColor" type="color" value="#111827" /></label><label>描边宽度<input id="nodeTextStrokeWidth" type="number" min="0" max="32" /></label></div>
+            <label class="image-aspect-toggle"><input id="nodeTextShadowEnabled" type="checkbox" /> 启用阴影</label><div class="coordinate-grid" id="nodeTextShadowFields" hidden><label>阴影颜色<input id="nodeTextShadowColor" type="color" value="#000000" /></label><label>X<input id="nodeTextShadowX" type="number" min="-80" max="80" /></label><label>Y<input id="nodeTextShadowY" type="number" min="-80" max="80" /></label><label>模糊<input id="nodeTextShadowBlur" type="number" min="0" max="80" /></label></div>
+          </div>
             <!-- 贴图节点不承载点击动作；按钮与文字的交互能力后续分别完善。 -->
             <div class="property-group" id="nodeInteractionProperties">
             <h3>交互</h3>

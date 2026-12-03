@@ -138,6 +138,7 @@ const elements = {
   textFontFamily: document.querySelector('#textFontFamily'),
   nodeFontFamily: document.querySelector('#nodeFontFamily'),
   nodeFontSource: document.querySelector('#nodeFontSource'),
+  nodeTextStyleProperties: document.querySelector('#nodeTextStyleProperties'), nodeTextContent: document.querySelector('#nodeTextContent'), nodeTextSize: document.querySelector('#nodeTextSize'), nodeTextWeight: document.querySelector('#nodeTextWeight'), nodeTextItalic: document.querySelector('#nodeTextItalic'), nodeTextAlign: document.querySelector('#nodeTextAlign'), nodeTextVerticalAlign: document.querySelector('#nodeTextVerticalAlign'), nodeTextColor: document.querySelector('#nodeTextColor'), nodeTextStrokeEnabled: document.querySelector('#nodeTextStrokeEnabled'), nodeTextStrokeFields: document.querySelector('#nodeTextStrokeFields'), nodeTextStrokeColor: document.querySelector('#nodeTextStrokeColor'), nodeTextStrokeWidth: document.querySelector('#nodeTextStrokeWidth'), nodeTextShadowEnabled: document.querySelector('#nodeTextShadowEnabled'), nodeTextShadowFields: document.querySelector('#nodeTextShadowFields'), nodeTextShadowColor: document.querySelector('#nodeTextShadowColor'), nodeTextShadowX: document.querySelector('#nodeTextShadowX'), nodeTextShadowY: document.querySelector('#nodeTextShadowY'), nodeTextShadowBlur: document.querySelector('#nodeTextShadowBlur'),
   nodeLoadCustomFont: document.querySelector('#nodeLoadCustomFont'),
   nodeReadSystemFonts: document.querySelector('#nodeReadSystemFonts'),
   textFontSize: document.querySelector('#textFontSize'),
@@ -5842,6 +5843,7 @@ function syncButtonNodeProperties(node) {
 
 function syncFontNodeProperties(node) {
   const component = getFontNodeComponent(node);
+  elements.nodeTextStyleProperties.hidden = !component;
   if (!component) {
     elements.nodeFontFamily.replaceChildren();
     elements.nodeFontSource.textContent = '';
@@ -5850,7 +5852,17 @@ function syncFontNodeProperties(node) {
   replaceNodeFontFamilyOptions(projectFontResolver.getSystemCatalog().families);
   const font = component.style?.fontResourceId ? customFontLibrary.get(component.style.fontResourceId) : customFontLibrary.getByFamily(component.style?.family);
   elements.nodeFontSource.textContent = font ? `自定义 · ${font.name}` : '系统字体';
+  const style = component.style ?? {};
+  elements.nodeTextContent.value = component.text ?? ''; elements.nodeTextSize.value = Math.max(1, Number(style.size) || 36); elements.nodeTextWeight.value = String(style.weight ?? '700'); elements.nodeTextItalic.checked = Boolean(style.italic); elements.nodeTextAlign.value = ['left', 'center', 'right'].includes(style.align) ? style.align : 'center'; elements.nodeTextVerticalAlign.value = ['start', 'center', 'end'].includes(style.verticalAlign) ? style.verticalAlign : 'center'; elements.nodeTextColor.value = String(style.color ?? '#ffffff'); elements.nodeTextStrokeEnabled.checked = Boolean(style.strokeEnabled); elements.nodeTextStrokeColor.value = String(style.strokeColor ?? '#111827'); elements.nodeTextStrokeWidth.value = Math.max(0, Number(style.strokeWidth) || 0); elements.nodeTextStrokeFields.hidden = !elements.nodeTextStrokeEnabled.checked; elements.nodeTextShadowEnabled.checked = Boolean(style.shadowEnabled); elements.nodeTextShadowColor.value = String(style.shadowColor ?? '#000000'); elements.nodeTextShadowX.value = Number(style.shadowX) || 0; elements.nodeTextShadowY.value = Number(style.shadowY) || 0; elements.nodeTextShadowBlur.value = Math.max(0, Number(style.shadowBlur) || 0); elements.nodeTextShadowFields.hidden = !elements.nodeTextShadowEnabled.checked;
   renderInspectorFontPreview(component);
+}
+
+// [DIY新增-文字节点样式保存] 只更新当前画布节点副本，模板与其他节点保持独立。
+function updateSelectedFontNodeStyle() {
+  const node = activeNodeId ? getNode(activeNodeId) : null; const component = getFontNodeComponent(node); if (!node || !component) return;
+  const before = captureProjectHistorySnapshot(); const number = (input, min, max, fallback = 0) => Math.min(max, Math.max(min, Number.isFinite(Number(input.value)) ? Number(input.value) : fallback));
+  const next = structuredClone(component); next.text = elements.nodeTextContent.value; next.style = { ...next.style, size: Math.round(number(elements.nodeTextSize, 1, 240, 36)), weight: elements.nodeTextWeight.value, italic: elements.nodeTextItalic.checked, align: elements.nodeTextAlign.value, verticalAlign: elements.nodeTextVerticalAlign.value, color: elements.nodeTextColor.value, strokeEnabled: elements.nodeTextStrokeEnabled.checked, strokeColor: elements.nodeTextStrokeColor.value, strokeWidth: Math.round(number(elements.nodeTextStrokeWidth, 0, 32)), shadowEnabled: elements.nodeTextShadowEnabled.checked, shadowColor: elements.nodeTextShadowColor.value, shadowX: number(elements.nodeTextShadowX, -80, 80), shadowY: number(elements.nodeTextShadowY, -80, 80), shadowBlur: number(elements.nodeTextShadowBlur, 0, 80) }; node.fontComponent = next;
+  renderSceneNodes(); selectNode(node.id); recordProjectHistoryFromSnapshot(before, { historyLabel: `修改文字样式 ${node.name}` });
 }
 
 // [DIY文字属性预览] 字体下拉框下方必须始终展示当前文字节点的真实字体效果，不能保留贴图资源的等待占位。
@@ -8094,6 +8106,7 @@ function attachEvents() {
     elements.customFontInput.click();
   });
   elements.nodeFontFamily.addEventListener('change', updateSelectedFontNodeFamily);
+  [elements.nodeTextContent, elements.nodeTextSize, elements.nodeTextWeight, elements.nodeTextItalic, elements.nodeTextAlign, elements.nodeTextVerticalAlign, elements.nodeTextColor, elements.nodeTextStrokeEnabled, elements.nodeTextStrokeColor, elements.nodeTextStrokeWidth, elements.nodeTextShadowEnabled, elements.nodeTextShadowColor, elements.nodeTextShadowX, elements.nodeTextShadowY, elements.nodeTextShadowBlur].forEach((input) => input.addEventListener('change', updateSelectedFontNodeStyle));
   elements.loadCustomFont.addEventListener('click', () => {
     pendingCustomFontTarget = 'text';
     elements.customFontInput.value = '';
