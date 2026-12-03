@@ -169,7 +169,7 @@
     return '';
   }
 
-  function createDllExportMenuController({ elements, getDefaultPackageName, getDefaultProjectInfo = () => ({}), shouldForceBakeNativeImages = () => false, getRuntimeExportPlan, showMessage }) {
+  function createDllExportMenuController({ elements, getDefaultPackageName, getDefaultProjectInfo = () => ({}), shouldForceBakeNativeImages = () => false, getRuntimeExportPlan }) {
     let sourceImage = null;
     let sourceUrl = null;
     let crop = { zoom: 1, offsetX: 0, offsetY: 0 };
@@ -419,9 +419,7 @@
             thumbnail: icon ? new Uint8Array(await icon.blob.arrayBuffer()) : null,
           });
           // 图标已完成 20KB 压缩并保留在本轮导出状态，下一阶段写入列表缩略图 RCDATA。
-          const iconMessage = icon ? `图标已压缩为 ${(icon.blob.size / 1024).toFixed(1)} KB。` : '未设置关卡图标。';
           downloadDll(result, `${modId}.dll`);
-          showMessage?.(`已导出 DLL：${modId}.dll。${iconMessage}`);
         } catch (compressionError) {
           setError(compressionError?.message || '图标压缩失败。');
         }

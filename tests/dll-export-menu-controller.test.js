@@ -82,6 +82,7 @@ test('导出 DLL 菜单已经接入工具栏，并包含实际图标选择、裁
   assert.match(source, /loadIconSource\(String\(projectInfo\.iconDataUrl \?\? ''\)\.trim\(\)\)/);
   assert.match(source, /loadIconSource\(fileUrl, \{ revokeOnReset: true, reset: false \}\)/);
   assert.match(source, /downloadDll\(result, `\$\{modId\}\.dll`\)/);
+  assert.doesNotMatch(source, /已导出 DLL|图标已压缩|showMessage/);
   assert.doesNotMatch(source, /showSaveFilePicker/);
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
   assert.match(css, /\.dll-export-dialog \{[^}]*overflow: hidden/);

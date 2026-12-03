@@ -823,7 +823,6 @@ const dllExportMenuController = createDllExportMenuController({
       }))),
     };
   },
-  showMessage: showProjectFileMessage,
 });
 
 // [DIY工程主页] 优先复用用户此前授权的文件句柄；file:// 页面没有句柄时改读本机缓存的 JSON 快照。
