@@ -43,11 +43,22 @@
     return String(entry?.value ?? '');
   }
 
+  // [DIY导出-Config 类型保留] ExtraDIYList 的配置页依靠 { type, value } 区分可编辑
+  // string 与整行只读的 const。若直接导出字符串，const 会错误退化为“键 : 值”条目。
+  function runtimeConfigValue(entry) {
+    return {
+      type: String(entry?.type ?? 'string'),
+      value: runtimeVariableValue(entry),
+      ...(typeof entry?.textColor === 'string' && /^0x[0-9a-f]{8}$/iu.test(entry.textColor) ? { textColor: entry.textColor } : {}),
+      ...(typeof entry?.buttonColor === 'string' && /^0x[0-9a-f]{8}$/iu.test(entry.buttonColor) ? { buttonColor: entry.buttonColor } : {}),
+    };
+  }
+
   function exportVariables(snapshot) {
     const scopes = snapshot?.variables?.scopes ?? {};
     const save = Object.fromEntries((scopes.Save ?? []).map((entry) => [entry.name, [entry.type, runtimeVariableValue(entry)]]));
     const data = Object.fromEntries((scopes.Data ?? []).map((entry) => [entry.name, [entry.type, runtimeVariableValue(entry)]]));
-    const config = Object.fromEntries((scopes.Config ?? []).map((entry) => [entry.name, runtimeVariableValue(entry)]));
+    const config = Object.fromEntries((scopes.Config ?? []).map((entry) => [entry.name, runtimeConfigValue(entry)]));
     // config 必须作为根首项，供 ExtraDIYList 注册阶段创建独立配置文件。
     return { config, Save: save, Data: data };
   }

@@ -66,6 +66,37 @@ test('编辑变量时清理首尾空格，清理后为空不覆盖已有变量',
   assert.equal(variables.get('Save', created.entry.id)?.name, 'scoreUpdated');
 });
 
+test('Config 变量可调整注册顺序，并由工程历史完整撤回和重做', () => {
+  const { variables, history } = createFixture();
+  const title = variables.save('Config', { name: 'title', type: 'const', value: '标题' }).entry;
+  const message = variables.save('Config', { name: 'message', type: 'const', value: '正文' }).entry;
+  history.record('新增 Config 变量');
+  assert.equal(variables.move('Config', message.id, -1), true);
+  history.record(`调整变量顺序 Config.${message.name}`);
+  assert.equal(JSON.stringify(variables.list('Config').map((entry) => entry.name)), JSON.stringify(['message', 'title']));
+  history.undo();
+  assert.equal(JSON.stringify(variables.list('Config').map((entry) => entry.name)), JSON.stringify(['title', 'message']));
+  history.redo();
+  assert.equal(JSON.stringify(variables.list('Config').map((entry) => entry.name)), JSON.stringify(['message', 'title']));
+  assert.equal(variables.move('Save', title.id, 1), false);
+});
+
+test('Config 支持可选字体与背景 RGB，并可拖放目标位置重排', () => {
+  const variables = api.createVariableLibrary();
+  const first = variables.save('Config', {
+    name: 'title', type: 'const', value: '标题', textColor: '0x112233', buttonColor: '0x445566FF',
+  }).entry;
+  const second = variables.save('Config', {
+    name: 'body', type: 'string', value: '正文', textColor: null, buttonColor: null,
+  }).entry;
+  assert.equal(first.textColor, '0x112233FF');
+  assert.equal(first.buttonColor, '0x445566FF');
+  assert.equal(Object.hasOwn(second, 'textColor'), false);
+  assert.equal(variables.save('Config', { name: 'bad', type: 'const', value: 'x', textColor: 'blue' }).error, 'invalid-color');
+  assert.equal(variables.moveTo('Config', second.id, 0), true);
+  assert.equal(JSON.stringify(variables.list('Config').map((entry) => entry.name)), JSON.stringify(['body', 'title']));
+});
+
 test('真实场景节点新增、图层文件夹和选中状态可完整恢复', () => {
   const { manager, history } = createFixture();
   const active = manager.getActiveScene();

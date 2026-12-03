@@ -17,6 +17,7 @@
     let editingVariableId = null;
     let onEditorSaved = null;
     let batchCreateMode = false;
+    let draggingConfigVariableId = null;
 
     function syncTabs() {
       document.querySelectorAll('[data-left-panel-tab]').forEach((tab) => {
@@ -112,7 +113,8 @@
           || entries.some((entry) => matchesSearch(entry.name, entry.value, scope));
       });
       scopes.forEach((scope) => {
-        const entries = variableLibrary.list(scope).filter((entry) => matchesSearch(entry.name, entry.value, scope));
+        const allEntries = variableLibrary.list(scope);
+        const entries = allEntries.filter((entry) => matchesSearch(entry.name, entry.value, scope));
         const group = document.createElement('section');
         group.className = 'variable-tree-group';
         const parent = document.createElement('div');
@@ -140,7 +142,13 @@
         children.className = 'variable-tree-children';
         entries.forEach((entry) => {
           const item = document.createElement('div');
-          item.className = 'variable-tree-entry';
+          item.className = `variable-tree-entry${scope === 'Config' ? ' has-order' : ''}`;
+          if (scope === 'Config') {
+            // [DIY配置拖拽排序] Config 是唯一具有显示顺序语义的变量分区。
+            item.draggable = true;
+            item.dataset.configDragVariable = entry.id;
+            item.title = '可拖动调整注册顺序';
+          }
           const branch = document.createElement('span');
           branch.className = 'variable-tree-branch';
           branch.textContent = '└';
@@ -151,6 +159,46 @@
           type.textContent = entry.type;
           const value = document.createElement('small');
           value.textContent = entry.value || '空值';
+          // [DIY配置注册顺序] 仅 Config 显示排序按钮；导出 JSON 与 ExtraDIYList 配置页均保持此顺序。
+          let order = null;
+          if (scope === 'Config') {
+            const currentIndex = allEntries.findIndex((candidate) => candidate.id === entry.id);
+            order = document.createElement('span');
+            order.className = 'variable-tree-order';
+            const up = document.createElement('button');
+            up.type = 'button';
+            up.dataset.moveConfigVariable = entry.id;
+            up.dataset.moveConfigVariableDelta = '-1';
+            up.title = '上移注册顺序';
+            up.setAttribute('aria-label', `上移 Config 变量：${entry.name}`);
+            up.textContent = '↑';
+            up.disabled = currentIndex <= 0;
+            const top = document.createElement('button');
+            top.type = 'button';
+            top.dataset.pinConfigVariable = entry.id;
+            top.dataset.pinConfigVariablePosition = 'top';
+            top.title = '置顶';
+            top.setAttribute('aria-label', `置顶 Config 变量：${entry.name}`);
+            top.textContent = '⇈';
+            top.disabled = currentIndex <= 0;
+            const down = document.createElement('button');
+            down.type = 'button';
+            down.dataset.moveConfigVariable = entry.id;
+            down.dataset.moveConfigVariableDelta = '1';
+            down.title = '下移注册顺序';
+            down.setAttribute('aria-label', `下移 Config 变量：${entry.name}`);
+            down.textContent = '↓';
+            down.disabled = currentIndex < 0 || currentIndex >= allEntries.length - 1;
+            const bottom = document.createElement('button');
+            bottom.type = 'button';
+            bottom.dataset.pinConfigVariable = entry.id;
+            bottom.dataset.pinConfigVariablePosition = 'bottom';
+            bottom.title = '置底';
+            bottom.setAttribute('aria-label', `置底 Config 变量：${entry.name}`);
+            bottom.textContent = '⇊';
+            bottom.disabled = currentIndex < 0 || currentIndex >= allEntries.length - 1;
+            order.append(top, up, down, bottom);
+          }
           const edit = document.createElement('button');
           edit.type = 'button';
           edit.className = 'variable-tree-action';
@@ -163,7 +211,9 @@
           remove.dataset.deleteVariable = entry.id;
           remove.dataset.deleteVariableScope = scope;
           remove.textContent = '删除';
-          item.append(branch, name, type, value, edit, remove);
+          item.append(branch, name, type, value);
+          if (order) item.append(order);
+          item.append(edit, remove);
           children.append(item);
         });
         if (!entries.length) {
@@ -205,6 +255,38 @@
         elements.variableEditorBoolText.textContent = elements.variableEditorBoolean.checked ? 'true' : 'false';
       }
       elements.variableEditorValue.placeholder = hints[type] ?? '按所选类型填写变量值';
+      syncConfigColorControls();
+    }
+
+    // [DIY配置颜色] 色板只服务 Config；未勾选不保存颜色字段，避免旧项目被无意补上默认色。
+    function syncConfigColorControls() {
+      const isConfig = activeVariableScope === 'Config';
+      elements.variableEditorConfigColors.hidden = !isConfig;
+      elements.variableEditorTextColor.disabled = !isConfig || !elements.variableEditorUseTextColor.checked;
+      elements.variableEditorButtonColor.disabled = !isConfig || !elements.variableEditorUseButtonColor.checked;
+    }
+
+    function colorInputValue(value, fallback) {
+      const match = /^0x([0-9a-f]{6})[0-9a-f]{2}$/iu.exec(String(value ?? '').trim());
+      return match ? `#${match[1].toLowerCase()}` : fallback;
+    }
+
+    function writeEditorConfigColors(entry) {
+      const isConfig = activeVariableScope === 'Config';
+      elements.variableEditorUseTextColor.checked = isConfig && Boolean(entry?.textColor);
+      elements.variableEditorUseButtonColor.checked = isConfig && Boolean(entry?.buttonColor);
+      elements.variableEditorTextColor.value = colorInputValue(entry?.textColor, '#ffffff');
+      elements.variableEditorButtonColor.value = colorInputValue(entry?.buttonColor, '#3a3a40');
+      syncConfigColorControls();
+    }
+
+    function readEditorConfigColors() {
+      if (activeVariableScope !== 'Config') return { textColor: null, buttonColor: null };
+      const toRgba = (color) => `0x${String(color ?? '').replace(/^#/, '').toUpperCase()}FF`;
+      return {
+        textColor: elements.variableEditorUseTextColor.checked ? toRgba(elements.variableEditorTextColor.value) : null,
+        buttonColor: elements.variableEditorUseButtonColor.checked ? toRgba(elements.variableEditorButtonColor.value) : null,
+      };
     }
 
     function readEditorValue() {
@@ -282,6 +364,7 @@
       elements.variableEditorType.value = entry?.type ?? variableLibrary.typesForScope(scope)[0];
       syncEditorTypeHint();
       writeEditorValue(entry?.value ?? '');
+      writeEditorConfigColors(entry);
       syncEditorMode();
       elements.variableEditorMessage.textContent = '';
       if (!elements.variableEditorDialog.open) elements.variableEditorDialog.showModal();
@@ -293,18 +376,21 @@
       const historyBefore = captureHistory?.();
       const didBatchCreate = batchCreateMode && !editingVariableId;
       const wasEditing = Boolean(editingVariableId);
+      const configColors = readEditorConfigColors();
       const result = didBatchCreate
         ? variableLibrary.saveBatch(activeVariableScope, {
           name: elements.variableEditorName.value,
           type: elements.variableEditorType.value,
           value: readEditorValue(),
           count: elements.variableEditorBatchCount.value,
+          ...configColors,
         })
         : variableLibrary.save(activeVariableScope, {
           id: editingVariableId,
           name: elements.variableEditorName.value,
           type: elements.variableEditorType.value,
           value: readEditorValue(),
+          ...configColors,
         });
       const savedEntries = result.entries ?? (result.entry ? [result.entry] : []);
       if (!savedEntries.length) {
@@ -314,9 +400,11 @@
             ? '名称不能包含双引号；双引号保留给精确搜索。'
           : (result.error === 'unsupported-type'
             ? '该分区不支持所选变量类型。'
+              : (result.error === 'invalid-color'
+                ? '颜色格式无效。'
             : (result.error === 'invalid-value'
               ? '该类型只能填写固定值。'
-              : (result.error === 'invalid-count' ? '新增数量需为 1 到 1000 的整数。' : '请输入变量名。'))));
+              : (result.error === 'invalid-count' ? '新增数量需为 1 到 1000 的整数。' : '请输入变量名。')))));
         return;
       }
       const savedCallback = onEditorSaved;
@@ -346,6 +434,11 @@
       if (editVariable) openEditor(editVariable.dataset.editVariableScope, editVariable.dataset.editVariable);
       const deleteVariable = event.target.closest('[data-delete-variable]');
       if (deleteVariable) deleteVariableEntry(deleteVariable.dataset.deleteVariableScope, deleteVariable.dataset.deleteVariable);
+      const moveConfigVariable = event.target.closest('[data-move-config-variable]');
+      if (moveConfigVariable) moveConfigVariableEntry(moveConfigVariable.dataset.moveConfigVariable, moveConfigVariable.dataset.moveConfigVariableDelta);
+      const pinConfigVariable = event.target.closest('[data-pin-config-variable]');
+      if (pinConfigVariable) moveConfigVariableTo(pinConfigVariable.dataset.pinConfigVariable,
+        pinConfigVariable.dataset.pinConfigVariablePosition === 'top' ? 0 : variableLibrary.list('Config').length - 1);
       if (event.target.closest('[data-close-variable-editor]')) elements.variableEditorDialog.close();
     }
 
@@ -357,6 +450,70 @@
       renderVariableScopes();
       onMutation?.(historyBefore, { historyLabel: `删除变量 ${scope}.${entry.name || '未命名'}` });
       return true;
+    }
+
+    function moveConfigVariableEntry(variableId, delta) {
+      const entry = variableLibrary.get('Config', variableId);
+      const historyBefore = captureHistory?.();
+      if (!entry || !variableLibrary.move('Config', variableId, Number(delta))) return false;
+      renderVariableScopes();
+      onMutation?.(historyBefore, { historyLabel: `调整变量顺序 Config.${entry.name}` });
+      return true;
+    }
+
+    function moveConfigVariableTo(variableId, targetIndex) {
+      const entry = variableLibrary.get('Config', variableId);
+      const historyBefore = captureHistory?.();
+      if (!entry || !variableLibrary.moveTo('Config', variableId, Number(targetIndex))) return false;
+      renderVariableScopes();
+      onMutation?.(historyBefore, { historyLabel: `调整变量顺序 Config.${entry.name}` });
+      return true;
+    }
+
+    function clearConfigDragState() {
+      draggingConfigVariableId = null;
+      elements.assetList.querySelectorAll('.is-config-dragging,.is-config-drop-target').forEach((item) => {
+        item.classList.remove('is-config-dragging', 'is-config-drop-target');
+      });
+    }
+
+    function handleConfigDragStart(event) {
+      const item = event.target.closest('[data-config-drag-variable]');
+      if (!item) return;
+      draggingConfigVariableId = item.dataset.configDragVariable;
+      item.classList.add('is-config-dragging');
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', draggingConfigVariableId);
+    }
+
+    function handleConfigDragOver(event) {
+      const item = event.target.closest('[data-config-drag-variable]');
+      if (!item || !draggingConfigVariableId || item.dataset.configDragVariable === draggingConfigVariableId) return;
+      event.preventDefault();
+      elements.assetList.querySelectorAll('.is-config-drop-target').forEach((entry) => entry.classList.remove('is-config-drop-target'));
+      item.classList.add('is-config-drop-target');
+      event.dataTransfer.dropEffect = 'move';
+    }
+
+    function handleConfigDrop(event) {
+      const target = event.target.closest('[data-config-drag-variable]');
+      const sourceId = draggingConfigVariableId;
+      if (!target || !sourceId || target.dataset.configDragVariable === sourceId) {
+        clearConfigDragState();
+        return;
+      }
+      event.preventDefault();
+      const entries = variableLibrary.list('Config');
+      const sourceIndex = entries.findIndex((entry) => entry.id === sourceId);
+      let targetIndex = entries.findIndex((entry) => entry.id === target.dataset.configDragVariable);
+      if (sourceIndex < 0 || targetIndex < 0) {
+        clearConfigDragState();
+        return;
+      }
+      if (event.clientY > target.getBoundingClientRect().top + target.getBoundingClientRect().height / 2) targetIndex += 1;
+      if (sourceIndex < targetIndex) targetIndex -= 1;
+      clearConfigDragState();
+      moveConfigVariableTo(sourceId, targetIndex);
     }
 
     function handleSearch() {
@@ -371,6 +528,11 @@
       elements.toggleVariableEditorBatch.addEventListener('click', toggleBatchCreateMode);
       elements.variableEditorType.addEventListener('change', handleEditorTypeChange);
       elements.variableEditorBoolean.addEventListener('change', syncEditorTypeHint);
+      [elements.variableEditorUseTextColor, elements.variableEditorUseButtonColor].forEach((input) => input.addEventListener('change', syncConfigColorControls));
+      elements.assetList.addEventListener('dragstart', handleConfigDragStart);
+      elements.assetList.addEventListener('dragover', handleConfigDragOver);
+      elements.assetList.addEventListener('drop', handleConfigDrop);
+      elements.assetList.addEventListener('dragend', clearConfigDragState);
       elements.variableEditorDialog.addEventListener('close', () => {
         editingVariableId = null;
         onEditorSaved = null;
@@ -400,6 +562,7 @@
       showLevelsPanel,
       openEditor,
       deleteVariableEntry,
+      moveConfigVariableEntry,
       handleClick,
       handleSearch,
       attachEvents,

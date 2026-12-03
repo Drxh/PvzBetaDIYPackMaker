@@ -241,6 +241,11 @@ const elements = {
   variableEditorBoolean: document.querySelector('#variableEditorBoolean'),
   variableEditorBoolText: document.querySelector('#variableEditorBoolText'),
   variableEditorValue: document.querySelector('#variableEditorValue'),
+  variableEditorConfigColors: document.querySelector('#variableEditorConfigColors'),
+  variableEditorUseTextColor: document.querySelector('#variableEditorUseTextColor'),
+  variableEditorTextColor: document.querySelector('#variableEditorTextColor'),
+  variableEditorUseButtonColor: document.querySelector('#variableEditorUseButtonColor'),
+  variableEditorButtonColor: document.querySelector('#variableEditorButtonColor'),
   variableEditorMessage: document.querySelector('#variableEditorMessage'),
   saveVariableEditor: document.querySelector('#saveVariableEditor'),
   // [DIY新增-工程历史页签] 右侧上半区域属性/历史切换与历史列表容器。
@@ -1983,6 +1988,10 @@ function describeProjectHistoryAction(before, after, event) {
     if (addedEntries.length === 1) return `新增变量 ${scope}.${addedEntries[0].name}`;
     const removed = oldEntries.find((entry) => !newById.has(entry.id));
     if (removed) return `删除变量 ${scope}.${removed.name}`;
+    if (scope === 'Config' && oldEntries.map((entry) => entry.id).join('\u0000') !== newEntries.map((entry) => entry.id).join('\u0000')) {
+      const moved = newEntries.find((entry, index) => oldEntries[index]?.id !== entry.id);
+      return `调整变量顺序 Config.${moved?.name || ''}`.trim();
+    }
     const changed = newEntries.find((entry) => JSON.stringify(oldById.get(entry.id)) !== JSON.stringify(entry));
     if (changed) return `修改变量 ${scope}.${changed.name}`;
   }

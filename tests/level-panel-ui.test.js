@@ -57,6 +57,23 @@ test('新增和编辑关卡都显示默认锁定的稳定运行时编号，解�
   assert.match(css, /\.level-registration-field/);
 });
 
+test('Config 新增变量可选字体与背景 RGB，并支持拖放、置顶和置底排序', () => {
+  const app = read('app.js');
+  const variableLibrary = read('src/editor/variable-library.js');
+  assert.match(html, /id="variableEditorConfigColors" hidden/);
+  assert.match(html, /id="variableEditorUseTextColor"/);
+  assert.match(html, /id="variableEditorUseButtonColor"/);
+  assert.match(controller, /function syncConfigColorControls\(\)/);
+  assert.match(controller, /function readEditorConfigColors\(\)/);
+  assert.match(controller, /function handleConfigDrop\(event\)/);
+  assert.match(controller, /data-pin-config-variable/);
+  assert.match(controller, /moveConfigVariableTo/);
+  assert.match(variableLibrary, /function moveTo\(scope, id, targetIndex\)/);
+  assert.match(app, /variableEditorConfigColors: document\.querySelector\('#variableEditorConfigColors'\)/);
+  assert.match(css, /\.variable-editor-config-colors/);
+  assert.match(css, /\.variable-tree-entry\.is-config-dragging/);
+});
+
 test('切换关卡或弹窗页时隐藏资源搜索、资源列表与资源绑定，不创建关卡数据', () => {
   assert.match(controller, /function showLevelsPanel\(\)/);
   assert.match(controller, /function showPopupsPanel\(\)/);

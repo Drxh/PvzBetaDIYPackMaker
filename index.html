@@ -871,6 +871,11 @@
             </label>
             <textarea id="variableEditorValue" rows="6" spellcheck="false" placeholder="按所选类型填写变量值"></textarea>
           </section>
+          <!-- [DIY配置颜色] 仅 Config 可选配置 ExtraDIYList 的文字/按钮 RGB；未勾选则不导出颜色键。 -->
+          <section class="variable-editor-config-colors" id="variableEditorConfigColors" hidden aria-label="Config 显示颜色">
+            <label><span><input id="variableEditorUseTextColor" type="checkbox" /> 字体 RGB</span><input id="variableEditorTextColor" type="color" value="#ffffff" disabled aria-label="字体 RGB" /></label>
+            <label><span><input id="variableEditorUseButtonColor" type="checkbox" /> 背景 RGB</span><input id="variableEditorButtonColor" type="color" value="#3a3a40" disabled aria-label="背景 RGB" /></label>
+          </section>
           <small id="variableEditorMessage">仅编辑当前页面会话数据，不会新增或导出 JSON 语法。</small>
         </div>
         <footer><button type="button" data-close-variable-editor>取消</button><button type="button" class="variable-editor-save" id="saveVariableEditor">保存变量</button></footer>

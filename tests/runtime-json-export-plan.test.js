@@ -102,10 +102,26 @@ test('运行时变量按 ExtraDIYList 的 config / Save / Data 类型结构输�
   const api = loadExporter();
   const runtimeJson = createPlan(api).runtimeJson;
   assert.equal(Object.keys(runtimeJson)[0], 'config');
-  assert.equal(JSON.stringify(runtimeJson.config), JSON.stringify({ locked: false }));
+  assert.equal(JSON.stringify(runtimeJson.config), JSON.stringify({ locked: { type: 'bool', value: false } }));
   assert.equal(JSON.stringify(runtimeJson.Save), JSON.stringify({ score: ['int', 0] }));
   assert.equal(JSON.stringify(runtimeJson.Data), JSON.stringify({ shown: ['bool', true] }));
   assert.equal(Object.hasOwn(runtimeJson, 'Config'), false);
+});
+
+test('Config 变量导出保持制作器注册顺序，供 ExtraDIYList 配置页按序显示', () => {
+  const api = loadExporter();
+  const plan = api.createRuntimeJsonExportPlan({
+    scenes: { defaultSceneId: 'scene-1', scenes: [{ id: 'scene-1', name: 'Page01', nodes: [] }] },
+    variables: { scopes: {
+      Config: [
+        { id: 'variable:notice', name: 'notice', type: 'const', value: '先显示', textColor: '0xFFEEDDFF', buttonColor: '0x112233FF' },
+        { id: 'variable:caption', name: 'caption', type: 'string', value: '后显示' },
+      ], Save: [], Data: [],
+    } }, levels: { levels: [] },
+  }, { resolveNativeAddress: () => null, levelDiyBytesById: new Map() });
+  assert.deepEqual(Object.keys(plan.runtimeJson.config), ['notice', 'caption']);
+  assert.equal(JSON.stringify(plan.runtimeJson.config.notice), JSON.stringify({ type: 'const', value: '先显示', textColor: '0xFFEEDDFF', buttonColor: '0x112233FF' }));
+  assert.equal(JSON.stringify(plan.runtimeJson.config.caption), JSON.stringify({ type: 'string', value: '后显示' }));
 });
 
 test('弹出弹窗尚未进入运行时映射时显式拒绝，不生成伪 MessageBox 参数', () => {
