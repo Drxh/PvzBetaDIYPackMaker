@@ -396,6 +396,7 @@ const elements = {
   projectDisplayName: document.querySelector('#projectDisplayName'),
   editProjectInfo: document.querySelector('#editProjectInfo'),
   projectHome: document.querySelector('#projectHome'),
+  projectHomeThemeSwitch: document.querySelector('#projectHomeThemeSwitch'),
   projectHomeNew: document.querySelector('#projectHomeNew'),
   projectHomeOpen: document.querySelector('#projectHomeOpen'),
   projectHomeRecentList: document.querySelector('#projectHomeRecentList'),
@@ -8727,7 +8728,10 @@ function attachEvents() {
     event.preventDefault();
     deleteCanvasNode(activeNodeId);
   });
-  elements.themeSwitch.addEventListener('click', () => document.body.classList.toggle('light'));
+  // [工程主页主题] 两个入口只切换同一 body 状态，theme-preference.js 会统一保存选择。
+  const toggleUiTheme = () => document.body.classList.toggle('light');
+  elements.themeSwitch.addEventListener('click', toggleUiTheme);
+  elements.projectHomeThemeSwitch.addEventListener('click', toggleUiTheme);
   window.addEventListener('beforeunload', () => {
     sceneImageUrls.forEach((url) => URL.revokeObjectURL(url));
     customAssetLibrary.revokeAll();

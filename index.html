@@ -10,12 +10,12 @@
     <!-- <link rel="stylesheet" href="styles.css?v=20261123-172200" /> -->
     <!-- <link rel="stylesheet" href="styles.css?v=20261123-172200" /> -->
   <!-- [DIY新增-图层拖放与文件夹样式] 当前样式包含图层拖放反馈和文件夹操作控件。 -->
-  <link rel="stylesheet" href="styles.css?v=20261203-package-id-compact-1" />
+  <link rel="stylesheet" href="styles.css?v=20261203-theme-switch-motion-1" />
   <link rel="stylesheet" href="src/editor/project-ai-prompt.css?v=20261203-2" />
   <!-- [UI视觉改造-模块入口] 后置覆盖保留原 CSS；不更改任何编辑器 DOM 或业务脚本。 -->
   <link rel="stylesheet" href="src/ui/refresh-tokens.css?v=20261203-1" />
   <!-- [UI视觉改造-工作区] 顶栏、资源、属性、图层和历史视觉。 -->
-  <link rel="stylesheet" href="src/ui/refresh-workspace.css?v=20261203-1" />
+  <link rel="stylesheet" href="src/ui/refresh-workspace.css?v=20261203-theme-switch-1" />
   <!-- [UI视觉改造-辅助界面] 编辑表单、弹窗、菜单的双主题规范。 -->
   <link rel="stylesheet" href="src/ui/refresh-dialogs.css?v=20261203-1" />
   <!-- [UI视觉改造-图标] 保留原文本、可访问名称、事件及状态属性。 -->
@@ -209,6 +209,10 @@
     <!-- [DIY工程主页] 仅在字体与本地资源准备完成后展示，最近工程只保存浏览器本地文件句柄。 -->
     <section class="project-home" id="projectHome" hidden aria-label="工程主页">
       <div class="project-home-shell">
+        <!-- [工程主页主题] 与编辑器共用同一套主题状态和本地记忆，不维护额外配置。 -->
+        <button class="theme-switch project-home-theme-switch" id="projectHomeThemeSwitch" type="button" aria-label="切换浅色或深色主题">
+          <span class="sun">☼</span><span class="theme-slider"></span><span class="moon">☾</span>
+        </button>
         <div class="project-home-brand"><span class="brand-mark">β</span><div><b>DIY Pack Maker</b><small>工程主页</small></div></div>
         <div class="project-home-actions"><button id="projectHomeAiPrompt" type="button" aria-haspopup="dialog" aria-controls="projectAiPromptDialog">提示词</button><button id="projectHomeNew" class="primary" type="button">新建工程</button><button id="projectHomeOpen" type="button">读取工程</button></div>
         <section class="project-home-recent"><h1>最近工程</h1><div id="projectHomeRecentList" class="project-home-recent-list" aria-live="polite"></div></section>
@@ -1182,6 +1186,6 @@
        避免 file:// 页面沿用旧脚本而出现“窗口是新的、保存行为却是旧的”。 -->
   <script src="src/editor/project-ai-prompt-content.js?v=20261203-2"></script>
   <script src="src/editor/project-ai-prompt-controller.js?v=20261203-2"></script>
-  <script src="app.js?v=20261203-recent-permission-2"></script>
+  <script src="app.js?v=20261203-theme-switch-1"></script>
   </body>
 </html>

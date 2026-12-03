@@ -61,7 +61,13 @@ body:is(.light, :not(.light)) .property-group :is(input:not([type="checkbox"]):n
   min-height: 32px; padding: 6px 9px; border: 1px solid var(--line-bright); border-radius: var(--ui-radius);
   color: var(--text); background: var(--ui-field); font-size: 12px; box-shadow: none;
 }
-body:is(.light, :not(.light)) :is(.condition-editor-open, .button-action-open, .resource-picker button, .condition button, .project-info-button) { color: var(--accent-bright); }
+body:is(.light, :not(.light)) :is(.button-action-open, .resource-picker button, .condition button, .project-info-button) { color: var(--accent-bright); }
+/* [条件体可读性] 条件表达式是数据内容而非普通链接，深浅主题分别使用更清晰的对比色。 */
+body:not(.light) .condition-editor-open { color: #d7c9ff; }
+body.light .condition-editor-open { color: #0d5b98; }
+/* [工程主页主题] 后置 UI 覆盖层负责定位，确保它不被首页按钮的普通流布局挤到标题下方。 */
+.project-home-shell { position: relative; }
+.project-home-theme-switch { position: absolute; top: 72px; right: 0; z-index: 1; }
 /* [UI视觉改造-图层] 宽度仍由原网格决定，保留树缩进与拖放边界。 */
 body:is(.light, :not(.light)) .layer-folder-row { min-height: 36px; color: var(--text); border-color: var(--line); background: var(--surface-2); }
 .layer-folder-row b, .layer-folder-name { font-size: 12px; font-weight: 600; }
@@ -90,8 +96,8 @@ body:is(.light, :not(.light)) .project-history-entry.is-undone:hover { color: va
 /* [UI视觉改造-画布辅助装饰] 只改变编辑器覆盖线，不改变画布坐标、尺寸或用户内容。 */
 /* [UI第二轮-网格颜色] 停用固定 #d7d7de，主题只控制线色。 */
 .scene-frame::after { background-image: linear-gradient(to right, var(--ui-grid-line) 1px, transparent 1px), linear-gradient(to bottom, var(--ui-grid-line) 1px, transparent 1px); }
-.alignment-guides i { border-color: var(--accent-bright); filter: none; }
-.alignment-guides #alignmentGuideX, .alignment-guides #alignmentGuideY { border-color: var(--accent-bright); }
+/* [UI最终修正-对齐辅助线] 对齐提示是画布定位语义，不跟随深浅主题的交互强调色。 */
+.alignment-guides i, .alignment-guides #alignmentGuideX, .alignment-guides #alignmentGuideY { border-color: #ff5b72; filter: drop-shadow(0 0 3px rgba(255, 91, 114, .65)); }
 .scene-card.is-alignment-target { outline-color: var(--accent-bright); }
 /* [UI第二轮-历史浅色级联] 精确覆盖旧蓝色选中和拖放装饰，不匹配节点实际内容。 */
 body:is(.light, :not(.light)) .canvas-tools .tool-selected { color: var(--accent-bright); border-color: var(--accent); background: var(--ui-selected); }
