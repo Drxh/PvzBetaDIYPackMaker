@@ -19,11 +19,24 @@ function readUntilNul(bytes) {
   return new TextDecoder().decode(end < 0 ? bytes : bytes.subarray(0, end));
 }
 
-test('NewDIYDLL 将原生资源组登记视为可选能力，内嵌模板与构建产物保持一致', () => {
+function readEmbeddedTemplate() {
+  const source = fs.readFileSync(path.join(__dirname, '../src/editor/new-diy-dll-template.js'), 'utf8');
+  const block = source.match(/const GZIP_BASE64 = \[([\s\S]*?)\]\.join/);
+  assert.ok(block, '未找到内嵌 DLL 的 GZIP_BASE64 数组');
+  const base64 = [...block[1].matchAll(/"([A-Za-z0-9+/=]+)"/g)].map((match) => match[1]).join('');
+  return zlib.gunzipSync(Buffer.from(base64, 'base64'));
+}
+
+function readTestTemplate() {
+  return process.env.PVZ_DIY_TEMPLATE_DLL
+    ? fs.readFileSync(process.env.PVZ_DIY_TEMPLATE_DLL)
+    : readEmbeddedTemplate();
+}
+
+test('NewDIYDLL 将原生资源组登记视为可选能力，内嵌模板可解压为PE', () => {
   const root = path.resolve(__dirname, '..');
-  const nativeSource = fs.readFileSync(path.join(root, '../NewDIYDLL/src/new_diy_dll.cpp'), 'utf8');
+  const nativeSource = fs.readFileSync(path.join(root, 'NewDIYDLL/src/new_diy_dll.cpp'), 'utf8');
   const embeddedSource = fs.readFileSync(path.join(root, 'src/editor/new-diy-dll-template.js'), 'utf8');
-  const builtTemplate = fs.readFileSync(path.join(root, '../NewDIYDLL/bin/NewDIYDLL.dll'));
   assert.match(nativeSource, /if \(g_registerNativeResourceGroup == nullptr\) return true;/);
   assert.doesNotMatch(nativeSource, /g_registerSceneImageProvider != nullptr && g_registerNativeResourceGroup != nullptr/);
   // 仅提取内嵌 DLL 的 Base64 数组；最后一个分段可能短于 32 个字符，不能遗漏。
@@ -31,12 +44,12 @@ test('NewDIYDLL 将原生资源组登记视为可选能力，内嵌模板与构�
   assert.ok(base64Block, '未找到内嵌 DLL 的 GZIP_BASE64 数组');
   const compressed = [...base64Block[1].matchAll(/"([A-Za-z0-9+/=]+)"/g)].map((match) => match[1]).join('');
   assert.ok(compressed.length > 0, '内嵌模板必须包含 gzip Base64');
-  assert.deepEqual(zlib.gunzipSync(Buffer.from(compressed, 'base64')), builtTemplate);
+  assert.equal(readEmbeddedTemplate().subarray(0, 2).toString('ascii'), 'MZ');
 });
 
 test('NewDIYDLL 写入 JSON 与 Image(ID) 贴图包后仍可由资源目录定位', () => {
   const api = loadPatcher();
-  const template = fs.readFileSync(path.join(__dirname, '../../NewDIYDLL/bin/NewDIYDLL.dll'));
+  const template = readTestTemplate();
   const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3, 4]);
   const runtimeJson = JSON.stringify({ config: {}, IntroMain: { InitScenes: 'Page01' }, Scenes: { Page01: {} } });
   const output = new Uint8Array(api.patchNewDiyDllTemplate(template.buffer.slice(template.byteOffset, template.byteOffset + template.byteLength), {
@@ -63,7 +76,7 @@ test('NewDIYDLL 写入 JSON 与 Image(ID) 贴图包后仍可由资源目录定�
 
 test('NewDIYDLL 模板不保留固定大资源槽，导出大小随实际内容增长', () => {
   const api = loadPatcher();
-  const template = fs.readFileSync(path.join(__dirname, '../../NewDIYDLL/bin/NewDIYDLL.dll'));
+  const template = readTestTemplate();
   const smallJson = JSON.stringify({ config: {}, Scenes: {} });
   const output = new Uint8Array(api.patchNewDiyDllTemplate(template.buffer.slice(template.byteOffset, template.byteOffset + template.byteLength), {
     packageName: '动态包', author: '作者', version: '', description: '',

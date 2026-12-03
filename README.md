@@ -18,6 +18,8 @@ DIY 包制作器的网页原型。当前提供 Scenes 的图形编辑器式界�
 
 ## 一键更新
 
+内置 DLL 模板的源码、资源、公开接口头文件和构建入口位于 [NewDIYDLL](NewDIYDLL/README.md)。该目录随本仓库管理，构建无需相邻的 NewDIYDLL / ExtraDIYList / PVZbeta_Mod 源码目录；网页导出仍使用 `src/editor/new-diy-dll-template.js` 的压缩模板。
+
 启动 `tools\DIYPackMakerUpdater\DIYPackMakerUpdater.exe` 后保持窗口开启；它会持续监听 `updatetmpfile`，并在窗口中显示校验、解压、备份、替换和归档过程。
 
 更新包名称必须是：
