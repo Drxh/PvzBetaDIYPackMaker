@@ -90,6 +90,17 @@ test('旧工程缺少关卡登记号时，NewGame 与 LeveL 都回退到同一�
   assert.ok(Object.hasOwn(plan.runtimeJson.LeveL, 'LeveL_1'));
 });
 
+test('按钮禁用条件与禁用贴图按 ExtraDIYList 固定 ABI 输出', () => {
+  const api = loadExporter();
+  const value = snapshot();
+  const button = value.scenes.scenes[0].nodes[2];
+  button.disabledCondition = 'Save.score >= 7';
+  button.buttonComponent.images.disabled = { source: 'native', resourceId: '0x006A73F4' };
+  const exported = createPlan(api, value).runtimeJson.Scenes.Page01['button:node'].button;
+  assert.equal(exported[3], 'Save.score >= 7');
+  assert.equal(exported[4], '0x006A73F4');
+});
+
 test('已保存的关卡差异可直接导出，不依赖本次会话保留的 File', () => {
   const api = loadExporter();
   const value = snapshot();

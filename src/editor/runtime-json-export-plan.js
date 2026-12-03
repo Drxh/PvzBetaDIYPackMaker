@@ -313,6 +313,9 @@
           const normal = stateSource('default');
           if (!normal) return;
           const hover = component.images?.hover || (!component.images?.default && component.texts?.hover) ? stateSource('hover') : null;
+          // [DIY修复-按钮禁用态导出] ExtraDIYList 的 button ABI 下标 4 是禁用贴图。
+          // 之前误固定写 null，导致禁用条件即使成立也只能回退普通贴图。
+          const disabled = component.images?.disabled || (!component.images?.default && component.texts?.disabled) ? stateSource('disabled') : null;
           const down = component.images?.pressed || (!component.images?.default && component.texts?.pressed) ? stateSource('pressed') : null;
           const runtimeButtonScale = normal.baked ? [1, 1] : buttonScale;
           // [DIY修复-动作导出来源] 左侧按钮控件只保存贴图与子图层；点击动作属于
@@ -331,7 +334,7 @@
           // 不能沿用旧制作器的压缩数组，否则运行时会把坐标误读为禁用条件并丢弃整个节点。
           nodes[node.id] = { button: [
             runtimeCondition(node.visibleCondition), normal.source, hover?.source ?? null,
-            runtimeCondition(node.disabledCondition, 'false'), null,
+            runtimeCondition(node.disabledCondition, 'false'), disabled?.source ?? null,
             [asFiniteNumber(node.x), asFiniteNumber(node.y)], runtimeButtonScale,
             down?.source ?? null, [asFiniteNumber(node.x), asFiniteNumber(node.y)], runtimeButtonScale,
             [asFiniteNumber(node.x), asFiniteNumber(node.y), designWidth * buttonScale[0], designHeight * buttonScale[1]],
