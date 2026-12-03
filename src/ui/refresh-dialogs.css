@@ -1,0 +1,137 @@
+/* [UI视觉改造-弹窗外壳] 所有现有原生 dialog 共用主题；不修改 open/hidden/display。 */
+body:is(.light, :not(.light)) dialog:is(.project-file-dialog, .resource-dialog, .level-create-dialog, .condition-editor-dialog, .button-action-dialog, .popup-editor-dialog, .button-editor-dialog, .text-component-dialog, .button-delete-dialog, .shape-editor-dialog, .variable-editor-dialog, .button-resource-picker-dialog, .project-ai-prompt-dialog) {
+  border: 1px solid var(--line-bright); border-radius: 8px;
+  color: var(--text); background: var(--surface-1); box-shadow: 0 16px 56px var(--shadow);
+}
+/* [UI视觉改造-遮罩] 去除玻璃模糊，保留原生 modal 行为。 */
+dialog::backdrop { background: rgb(0 0 0 / 48%); backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+/* [UI视觉改造-表单控件] 编辑器外壳白名单，不匹配画布和按钮预览内的用户内容。 */
+/* [UI第二轮-级联修正] 停用逐个 :not(.class) 的高特异性写法；排除集合保留在 :where 中，让主按钮与状态规则正常覆盖。 */
+body:is(.light, :not(.light)) :is(.project-home, .topbar, .asset-panel, .inspector-panel, .canvas-toolbar, dialog) button:where(:not(.asset-item, .layer-row, .panel-tab, .theme-switch, .button-live-control, .button-resource-item, .project-history-entry, .scene-management-name, .variable-tree-parent, .condition-variable-tree-parent)) {
+  border-radius: var(--ui-radius); color: var(--text); border-color: var(--line-bright); background-color: var(--surface-2); background-image: none; box-shadow: none;
+}
+/* [UI视觉改造-悬停] 不影响禁用态、拖放模型和事件绑定。 */
+/* [UI第二轮-悬停级联] 排除条件不增加特异性，保留选中、主操作与危险操作颜色。 */
+body:is(.light, :not(.light)) :is(.project-home, .topbar, .asset-panel, .inspector-panel, .canvas-toolbar, dialog) button:where(:not(:disabled, .button-live-control, .asset-item, .layer-row, .panel-tab, .project-history-entry)):hover {
+  border-color: var(--line-bright); background-color: var(--ui-hover);
+}
+/* [UI视觉改造-统一主按钮] 所有现存主操作保持白字和 Violet 实底。 */
+/* [UI第三轮-主操作命名审查] 纳入实际文字/形状确认按钮；此前 confirm 类名未匹配真实 create 入口。 */
+body:is(.light, :not(.light)) :is(.project-home, .topbar, dialog) :is(button.primary, .button-editor-confirm, .button-component-confirm, .text-component-confirm, .shape-editor-confirm, .text-component-create, #createShapeAsset):not(:disabled) {
+  color: #fff; border-color: transparent; background: var(--accent); box-shadow: none;
+}
+/* [UI第三轮-旧 important 根因] 原 text-component-create 的背景带 important；只在同一正式入口去除渐变，保留原禁用条件。 */
+body:is(.light, :not(.light)) .text-component-create { background: var(--accent) !important; }
+/* [UI视觉改造-禁用状态] 保留原 disabled 属性；不更改可用性。 */
+body:is(.light, :not(.light)) :is(.topbar, .asset-panel, .inspector-panel, .canvas-toolbar, dialog) button:disabled {
+  color: var(--muted); border-color: var(--line); background-color: var(--surface-2); opacity: .55; cursor: not-allowed;
+}
+/* [UI视觉改造-弹窗输入] 类型白名单保护复选框、色板、滑块与预览。 */
+body:is(.light, :not(.light)) :is(dialog, .canvas-dropdown-panel) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]), textarea, select) {
+  color: var(--text); border-color: var(--line-bright); border-radius: var(--ui-radius); background: var(--ui-field); font-size: 12px;
+}
+/* [UI视觉改造-字段尺寸] 不扩大子图层坐标小控件，保持复杂表单可滚动。 */
+body:is(.light, :not(.light)) :is(.project-file-shell > label, .project-settings-body, .variable-editor-body, .scene-create-form, .text-component-body, .shape-editor-body, .dll-export-body) :is(input:not([type="checkbox"]):not([type="range"]):not([type="color"]), select) { min-height: 32px; }
+/* [UI视觉改造-弹窗层级] 正式编辑区采用相连平面，不堆渐变卡片。 */
+body:is(.light, :not(.light)) :is(.button-editor-header, .button-editor-priority, .button-editor-footer, .project-file-shell > header, .project-file-shell > footer, .condition-editor-header, .condition-editor-footer, .button-action-header, .button-action-footer, .popup-editor-header, .popup-editor-footer) {
+  color: var(--text); border-color: var(--line); background: var(--surface-2); box-shadow: none;
+}
+body:is(.light, :not(.light)) :is(.button-editor-card, .button-editor-info-card, .button-state-card, .variable-editor-config-colors, .dll-export-icon-section, .dll-export-template-section, .project-settings-icon, .level-victory-action-row, .dependency-delete-body li) {
+  color: var(--text); border-color: var(--line); border-radius: 5px; background: var(--surface-2); box-shadow: none;
+}
+/* [UI视觉改造-弹窗文字] 保留错误/警告/条件体语义专用颜色，普通说明使用主题灰。 */
+body:is(.light, :not(.light)) :is(.button-editor-field-heading label, .button-editor-card-heading h3, .level-victory-action-row > b, .scene-management-name, .variable-tree-name, .button-child-layer-name) { color: var(--text); }
+body:is(.light, :not(.light)) :is(.button-editor-field > small, .button-editor-info-card p, .button-editor-heading p, .button-resource-empty, .button-action-level-empty, .button-action-variable-empty, .button-action-level-option small) { color: var(--muted); }
+.button-editor-field-heading label, .button-editor-field input, .button-editor-field textarea { font-size: 12px; }
+.button-editor-field > small, .button-editor-info-card p { font-size: 11px; line-height: 1.5; }
+/* [UI视觉改造-浮层] 场景、网格、吸附、条件补全和动作类型菜单同步换肤。 */
+body:is(.light, :not(.light)) :is(.scene-dropdown > .scene-management-panel, .canvas-dropdown-panel, .condition-autocomplete, .button-action-type-menu, .button-action-variable-picker) {
+  color: var(--text); border-color: var(--line-bright); border-radius: 6px; background: var(--surface-1); box-shadow: 0 8px 24px var(--shadow);
+}
+body:is(.light, :not(.light)) :is(.scene-management-row, .button-action-level-option, .button-action-preview-entry, .button-child-layer-row) { color: var(--text); border-color: var(--line); background: var(--surface-2); }
+/* [UI视觉改造-辅助界面选中] 读取既有状态类，不引入显示条件。 */
+body:is(.light, :not(.light)) :is(.scene-management-row.is-active, .button-resource-item.is-selected, .button-child-layer-row.is-selected, .asset-view-actions button.active, .level-create-tabs button.is-active) { color: var(--accent-bright); border-color: var(--accent); background: var(--ui-selected); }
+/* [UI视觉改造-语义操作] 删除与警告保持语义，深浅两套可读值。 */
+body:is(.light, :not(.light)) :is(.is-delete, .button-action-delete, .scene-management-delete, .button-state-clear, .project-name-message, .scene-create-error) { color: var(--ui-danger); }
+body:is(.light, :not(.light)) dialog button.danger { color: var(--ui-danger); border-color: var(--ui-danger); background: var(--ui-danger-bg); }
+body:is(.light, :not(.light)) :is(.button-action-level-warning, .package-identifier-warning) { color: var(--ui-warning) !important; }
+/* [UI视觉改造-锁定状态] 图标与浅紫底在两个主题均保持清晰。 */
+body:is(.light, :not(.light)) :is(.selection-lock.is-locked, .layer-row-lock-toggle.is-locked) { color: var(--accent-bright); background: var(--ui-selected); }
+/* [UI视觉改造-起始页] 桌面软件入口，保留最近工程和全部按钮。 */
+.project-home-shell { padding-top: 64px; }
+body:is(.light, :not(.light)) .project-home-recent-item { color: var(--text); border-color: var(--line); border-radius: 5px; background: var(--surface-1); }
+body:is(.light, :not(.light)) .project-home-recent-item:hover { color: var(--text); border-color: var(--accent); background: var(--ui-selected); }
+.project-home-recent-list { gap: 6px; }
+/* [UI视觉改造-资源目录图标底] 仅目录图标，真实贴图和图形资源保持原样。 */
+/* [UI第四轮-资源图标克制用色] 浅色常态使用中性灰，不把所有资源染成交互强调色；深色沿用原值。 */
+body:is(.light, :not(.light)) .asset-thumb:is(.component-button, .component-image, .component-custom, .component-shape, .component-font, .component-escape, .variable-scope-icon) { color: var(--ui-resource-icon); background: var(--ui-resource-icon-bg); border-radius: 5px; }
+/* [UI视觉改造-提示词面板] 统一编辑表面；内容和复制逻辑保持原实现。 */
+.project-ai-prompt-dialog h2 { font-size: 16px; }
+.project-ai-prompt-dialog textarea { border-radius: 5px; line-height: 1.7; }
+/* [UI视觉改造-弹窗固定色兼容] 精确覆盖旧主题的外壳与操作区，不匹配用户画布/按钮预览。 */
+body:is(.light, :not(.light)) :is(.project-file-shell, .button-action-shell, .popup-editor-shell, .variable-editor-shell, .shape-editor-shell, .condition-editor-shell) > :is(header, footer),
+body:is(.light, :not(.light)) :is(.text-component-header, .text-component-footer) {
+  color: var(--text); border-color: var(--line); background: var(--surface-2); box-shadow: none;
+}
+/* [UI视觉改造-复杂编辑分组] 中性面板替代旧蓝色卡片，保留预览区自身背景。 */
+body:is(.light, :not(.light)) :is(.text-property-group, .button-action-variable-group, .button-action-notice) {
+  color: var(--text); border-color: var(--line); border-radius: var(--ui-radius); background: var(--surface-2); box-shadow: none;
+}
+/* [UI视觉改造-嵌套字段优先级] 覆盖旧双主题的深层选择器，不改变字段尺寸与类型。 */
+body:is(.light, :not(.light)) :is(.project-file-shell, .button-action-shell, .text-component-properties, .dll-export-body, .level-victory-action-row) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]), textarea, select),
+body:is(.light, :not(.light)) .button-action-variable-group > button {
+  color: var(--text); border-color: var(--line-bright); background: var(--ui-field); background-image: none;
+}
+/* [UI视觉改造-深层操作按钮] 与旧 footer 选择器等优先级，保留危险和主操作语义。 */
+body:is(.light, :not(.light)) :is(.project-file-shell, .button-action-shell) > :is(header, footer) button {
+  color: var(--text); border-color: var(--line-bright); background: var(--surface-2); box-shadow: none;
+}
+/* [UI视觉改造-主操作最终覆盖] 保持所有入口、禁用条件与动作回调。 */
+body:is(.light, :not(.light)) :is(.project-file-shell, .scene-create-dialog, .scene-rename-dialog, .project-home-actions) :is(button.primary, button.button-action-add):not(:disabled),
+body:is(.light, :not(.light)) .button-action-add:not(:disabled) {
+  color: #fff; border-color: transparent; background: var(--accent); box-shadow: none;
+}
+/* [UI视觉改造-危险操作最终覆盖] 两种主题均使用可读语义色。 */
+body:is(.light, :not(.light)) :is(.dependency-delete-dialog, .button-action-incomplete-dialog) .project-file-shell > footer .danger {
+  color: var(--ui-danger); border-color: var(--ui-danger); background: var(--ui-danger-bg);
+}
+/* [UI视觉改造-菜单选项] 仅编辑选项表面，避免覆盖节点和子类预览。 */
+body:is(.light, :not(.light)) :is(.button-action-type-menu, .button-action-variable-picker) button:not(:disabled):hover {
+  color: var(--text); background: var(--ui-hover);
+}
+/* [UI视觉改造-嵌套说明] 统一编辑器说明与状态摘要文字层级。 */
+body:is(.light, :not(.light)) :is(.button-action-preview-entry small, .button-action-variable-group > button small, .button-action-pagination, .button-action-empty, .scene-management-limit) { color: var(--muted); }
+/* [UI视觉改造-动作摘要] Violet 只用于选项摘要，不替换实际内容颜色。 */
+body:is(.light, :not(.light)) :is(.button-action-preview-entry > span, .button-action-summary-chip, .scene-management-default) { color: var(--accent-bright); background: var(--ui-selected); }
+/* [UI视觉改造-弹窗标识] 取消装饰渐变和光晕，保留原标识文字。 */
+body:is(.light, :not(.light)) :is(.button-editor-mark, .text-component-mark, .button-editor-card-icon, .button-editor-info-icon) { color: var(--accent-bright); background: var(--ui-selected); box-shadow: none; border-radius: var(--ui-radius); }
+/* [UI第二轮-弹窗内部] 覆盖历史 Light 固定蓝灰，使用双主题中性表面；不涉及用户预览。 */
+body:is(.light, :not(.light)) :is(.popup-mode-field, .popup-button-config, .popup-mode-switch, .popup-action-preview, .level-edit-file, .level-edit-victory-actions, .level-create-victory-actions, .level-registration-field) {
+  color: var(--text); border-color: var(--line); background: var(--surface-2); box-shadow: none;
+}
+/* [UI第二轮-动作文字] 保持空状态灰色与普通摘要 Violet 的区别。 */
+body:is(.light, :not(.light)) .popup-action-summary { color: var(--accent-bright); }
+body:is(.light, :not(.light)) .popup-action-summary.is-empty { color: var(--muted); }
+body:is(.light, :not(.light)) :is(.button-action-open > span, .button-action-notice) { color: var(--muted); }
+body:is(.light, :not(.light)) :is(.button-action-variable-group > div > b, .button-action-variable-group > div > button, .level-victory-action-row > span) { color: var(--accent-bright); background: var(--ui-selected); }
+/* [UI第二轮-内部字段] 显式覆盖旧深层 input/select 选择器，保留输入类型及禁用条件。 */
+body:is(.light, :not(.light)) :is(.popup-editor-body, .popup-mode-switch, .level-registration-field) :is(input:not([type="radio"]):not([type="checkbox"]), textarea, select),
+body:is(.light, :not(.light)) :is(.button-action-inline-select, .button-action-value-input, .button-action-variable-select, .button-action-bool, .level-victory-action-bool) {
+  color: var(--text); border-color: var(--line-bright); background: var(--ui-field); background-image: none;
+}
+/* [UI第二轮-语义布尔] 布尔真值保留绿色语义，不被中性字段覆盖。 */
+body:is(.light, :not(.light)) :is(.button-action-bool.is-true, .level-victory-action-bool.is-true) { color: var(--green); border-color: var(--green); background: color-mix(in srgb, var(--green) 12%, var(--surface-1)); }
+/* [UI第二轮-关卡字段状态] 只调整禁用视觉和风险提示。 */
+body:is(.light, :not(.light)) .level-registration-field input:disabled { color: var(--muted); border-color: var(--line); background: var(--surface-3); }
+body:is(.light, :not(.light)) .level-registration-field small { color: var(--ui-warning); }
+body:is(.light, :not(.light)) .level-registration-field p { color: var(--ui-danger); }
+/* [UI第二轮-深层主按钮] 覆盖 popup footer 的旧蓝色；不改变禁用状态。 */
+body:is(.light, :not(.light)) :is(.popup-editor-shell, .level-create-shell, .button-action-shell, .project-file-shell) > footer button.primary:not(:disabled) { color: #fff; border-color: transparent; background: var(--accent); box-shadow: none; }
+/* [UI第二轮-危险按钮级联] 按钮类型明确纳入选择器，避免通用 button 的元素特异性覆盖语义色。 */
+body:is(.light, :not(.light)) button:is(.is-delete, .button-action-delete, .scene-management-delete, .button-state-clear):not(:disabled) { color: var(--ui-danger); border-color: var(--ui-danger); background: var(--ui-danger-bg); }
+/* [UI第三轮-预览装饰中性化] 保留文字预览由原控制器选择的明暗/自定义背景变量，仅将默认蓝灰底变为中性深灰；不匹配实际内容。 */
+.text-preview-canvas { --font-preview-background: #303033; --font-preview-label-color: #ececef; }
+/* [UI第三轮-透明预览装饰] 不改变原棋盘尺寸、位置与真实资源色彩，白色文字仍可在深底辨识。 */
+:is(.shape-editor-preview-wrap, .dll-export-icon-preview) { background-color: #303033; }
+/* [UI第三轮-工程图标透明底] 仅预览容器棋盘，不改变其中 canvas 像素或导出。 */
+.project-settings-icon canvas { background-image: repeating-conic-gradient(#3e3e42 0 25%, #303033 0 50%); }

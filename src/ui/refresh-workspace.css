@@ -1,0 +1,116 @@
+/* [UI视觉改造-顶栏] 连续桌面工具栏，不改变入口与 DOM。 */
+.topbar { gap: 16px; padding-inline: 16px; box-shadow: none; }
+/* [UI视觉改造-品牌] 克制的纯色标识，保留原文。 */
+.brand { min-width: 0; flex-shrink: 0; gap: 8px; font-size: 14px; }
+/* [UI第四轮-品牌独立] 原品牌紫色不再跟随浅色交互强调色。 */
+.brand-mark { background: #8761e8; border-radius: 6px; box-shadow: none; }
+.brand small { font-size: 11px; }
+.project-name { min-width: 0; display: flex; align-items: center; gap: 8px; }
+body:is(.light, :not(.light)) .project-display-name { color: var(--text); font-size: 12px; }
+.top-actions { gap: 6px; flex-shrink: 0; }
+/* [UI视觉改造-主操作] 使用更高优先级覆盖历史浅色蓝色样式。 */
+body:is(.light, :not(.light)) :is(.toolbar-button, .project-info-button) {
+  min-height: 32px; padding: 0 11px; margin: 0;
+  border: 1px solid var(--line); border-radius: var(--ui-radius);
+  color: var(--text); background: var(--surface-1); font-size: 12px; box-shadow: none;
+}
+body:is(.light, :not(.light)) .toolbar-button.primary { color: #fff; border-color: transparent; background: var(--accent); }
+/* [UI视觉改造-面板节奏] 维持原三栏宽度、画布布局与滚动容器。 */
+.panel-heading { font-size: 13px; padding-inline: 16px; }
+.panel-heading.panel-tabs { gap: 0; padding-inline: 8px; }
+.panel-tab { min-width: 0; padding-inline: 12px; border-bottom-width: 2px; font-size: 12px; font-weight: 600; }
+.panel-tab.is-active { color: var(--accent-bright); border-bottom-color: var(--accent); }
+.search { margin: 14px 12px 12px; min-height: 34px; border-radius: var(--ui-radius); background: var(--ui-field); }
+.search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 12%, transparent); }
+.search input { font-size: 12px; }
+.asset-section-title { padding: 8px 16px 10px; font-size: 11px; letter-spacing: .2px; }
+.asset-list { padding-inline: 8px; }
+/* [UI视觉改造-资源列表] 仅更换列表容器，不改变缩略图内容。 */
+body:is(.light, :not(.light)) .asset-item { min-height: 48px; gap: 10px; padding: 9px 8px; border-radius: 4px; }
+.asset-item b { font-size: 12px; font-weight: 600; }
+.asset-item small { font-size: 11px; line-height: 1.45; }
+body:is(.light, :not(.light)) .asset-item:hover { background: var(--ui-hover); }
+body:is(.light, :not(.light)) :is(.asset-item.selected, .asset-item.is-source-highlight) { color: var(--text); border-color: var(--accent); background: var(--ui-selected); }
+.resource-binding { padding: 12px; border-top: 1px solid var(--line); background: var(--surface-2); }
+/* [UI视觉改造-中央工作区] 保留 artboard/scene-frame 尺寸和网格实现；不触及用户节点。 */
+/* [UI第四轮-工作台分层] 停用 surface-0 近白底；专用 canvas 变量不影响用户节点。 */
+.canvas-stage { background: var(--canvas); }
+/* [UI第三轮-棋盘根因修复] 原 styles.css 固定 #5d6774/#4f5864 未随主题变化；只替换装饰颜色，保留尺寸、位置、网格与节点渲染。 */
+.scene-frame {
+  /* [UI第四轮-画布边界] 独立边界色，保留原 border 宽度、尺寸和投影几何。 */
+  border-color: var(--ui-canvas-border); background-color: var(--ui-checker-base);
+  background-image: linear-gradient(45deg, var(--ui-checker-tile) 25%, transparent 25%), linear-gradient(-45deg, var(--ui-checker-tile) 25%, transparent 25%), linear-gradient(45deg, transparent 75%, var(--ui-checker-tile) 75%), linear-gradient(-45deg, transparent 75%, var(--ui-checker-tile) 75%);
+  box-shadow: 0 2px 8px var(--shadow);
+}
+/* [UI第四轮-工具栏层次] 深色仍为 surface-1，浅色使用轻灰工具栏。 */
+.topbar, .canvas-toolbar { background: var(--ui-toolbar); border-bottom-color: var(--line); }
+body:is(.light, :not(.light)) :is(.canvas-dropdown, .canvas-tools button, .scene-dropdown > .scene-select) {
+  color: var(--text); border-color: var(--line); border-radius: var(--ui-radius); background: var(--surface-1); box-shadow: none;
+}
+/* [UI视觉改造-属性分组] 保留独立滚动和条件隐藏，只调整内部间距。 */
+.selection-label { padding: 16px; gap: 10px; border-bottom-color: var(--line); }
+.selection-label b { font-size: 13px; }
+.selection-label small { color: var(--muted); font-size: 11px; }
+body:is(.light, :not(.light)) .selection-icon { color: var(--accent-bright); background: var(--ui-selected); border-radius: 5px; }
+.property-group { padding: 14px 16px; border-bottom-color: var(--line); }
+.property-group h3 { margin: 0 0 12px; color: var(--text); font-size: 12px; font-weight: 600; }
+.property-group label { font-size: 12px; color: var(--muted); line-height: 1.5; }
+.coordinate-grid { gap: 10px; }
+/* [UI视觉改造-属性控件] 使用字段类型白名单，避免改变 checkbox/range/color。 */
+body:is(.light, :not(.light)) .property-group :is(input:not([type="checkbox"]):not([type="range"]):not([type="color"]), select, textarea) {
+  min-height: 32px; padding: 6px 9px; border: 1px solid var(--line-bright); border-radius: var(--ui-radius);
+  color: var(--text); background: var(--ui-field); font-size: 12px; box-shadow: none;
+}
+body:is(.light, :not(.light)) :is(.condition-editor-open, .button-action-open, .resource-picker button, .condition button, .project-info-button) { color: var(--accent-bright); }
+/* [UI视觉改造-图层] 宽度仍由原网格决定，保留树缩进与拖放边界。 */
+body:is(.light, :not(.light)) .layer-folder-row { min-height: 36px; color: var(--text); border-color: var(--line); background: var(--surface-2); }
+.layer-folder-row b, .layer-folder-name { font-size: 12px; font-weight: 600; }
+.layer-folder-row small { font-size: 10px; }
+.layer-row { min-height: 42px; grid-template-columns: 10px 28px minmax(0, 1fr) auto 24px; }
+.layer-row-name { font-size: 12px; }
+.layer-row-type { font-size: 10px; }
+body:is(.light, :not(.light)) .layer-row span { color: inherit; }
+body:is(.light, :not(.light)) .layer-row:hover { background: var(--ui-hover); }
+body:is(.light, :not(.light)) .layer-row.is-selected { color: var(--text); background: var(--ui-selected); box-shadow: inset 2px 0 var(--accent); }
+body:is(.light, :not(.light)) .layer-thumbnail { color: var(--muted); border-color: var(--line); background: var(--surface-2); }
+/* [UI视觉改造-图层拖放] 明确落点，覆盖选中行的装饰线而不影响排序。 */
+.layer-entry-node.is-drop-before, .layer-entry-folder.is-drop-before { box-shadow: inset 0 2px var(--accent-bright) !important; }
+.layer-entry-node.is-drop-after, .layer-entry-folder.is-drop-after { box-shadow: inset 0 -2px var(--accent-bright) !important; }
+/* [UI视觉改造-历史] 当前状态统一 Violet，撤回状态仍由原逻辑显示。 */
+body:is(.light, :not(.light)) .project-history-entry.is-current { border-color: var(--accent); color: var(--text); background: var(--ui-selected); }
+body:is(.light, :not(.light)) :is(.project-history-entry-current, .project-history-entry.is-current .project-history-entry-detail) { color: var(--accent-bright); }
+.project-history-entry { border-radius: 4px; padding: 10px; }
+.statusbar { background: var(--surface-1); color: var(--muted); border-top-color: var(--line); font-size: 11px; }
+/* [UI视觉改造-历史状态] 去除光晕与渐变，保留当前/撤回的原状态标识。 */
+body:is(.light, :not(.light)) .project-history-entry.is-current { box-shadow: inset 2px 0 var(--accent); }
+body:is(.light, :not(.light)) .project-history-entry.is-current::before { background: var(--accent); box-shadow: none; border-radius: 1px; }
+body:is(.light, :not(.light)) .project-history-entry-current { color: var(--accent-bright); border-color: var(--accent); background: var(--ui-selected); }
+body:is(.light, :not(.light)) .project-history-entry.is-undone { color: var(--muted); border-color: transparent; background: var(--surface-0); }
+body:is(.light, :not(.light)) .project-history-entry.is-undone:hover { color: var(--text); background: var(--ui-hover); }
+/* [UI视觉改造-画布辅助装饰] 只改变编辑器覆盖线，不改变画布坐标、尺寸或用户内容。 */
+/* [UI第二轮-网格颜色] 停用固定 #d7d7de，主题只控制线色。 */
+.scene-frame::after { background-image: linear-gradient(to right, var(--ui-grid-line) 1px, transparent 1px), linear-gradient(to bottom, var(--ui-grid-line) 1px, transparent 1px); }
+.alignment-guides i { border-color: var(--accent-bright); filter: none; }
+.alignment-guides #alignmentGuideX, .alignment-guides #alignmentGuideY { border-color: var(--accent-bright); }
+.scene-card.is-alignment-target { outline-color: var(--accent-bright); }
+/* [UI第二轮-历史浅色级联] 精确覆盖旧蓝色选中和拖放装饰，不匹配节点实际内容。 */
+body:is(.light, :not(.light)) .canvas-tools .tool-selected { color: var(--accent-bright); border-color: var(--accent); background: var(--ui-selected); }
+/* [UI第二轮-画布编辑状态] 仅选中轮廓与拖放边界。 */
+body:is(.light, :not(.light)) .scene-card.is-selected { outline-color: var(--accent); }
+/* [UI第四轮-悬停残留] 原节点悬停轮廓固定为紫色；仅浅色改为主题蓝，不改命中或选择。 */
+body.light .scene-card:hover:not(.is-selected) { outline-color: var(--accent); }
+body:is(.light, :not(.light)) :is(.scene-frame.is-drop-target, .pointer-drag-preview) { outline-color: var(--accent); border-color: var(--accent); }
+/* [UI第二轮-资源辅助控件] 统一导入悬停与资源摘要。 */
+body:is(.light, :not(.light)) .import-custom-image:hover { color: var(--accent-bright); border-color: var(--accent); background: var(--ui-selected); }
+body:is(.light, :not(.light)) .resource-picker span { color: var(--muted); }
+/* [UI视觉改造-缩放手柄] 原尺寸、定位、触摸与指针行为全部保留。 */
+body:is(.light, :not(.light)) :is(.font-resize-handle, .button-child-text-resize-handle, .button-child-image-resize-handle) { border-color: #fff; background: var(--accent); box-shadow: none; }
+/* [UI视觉改造-窄屏顶栏] 只换行和紧凑间距，不隐藏任何入口。 */
+@media (max-width: 1280px) {
+  .topbar { gap: 8px; padding-inline: 10px; }
+  .brand { flex-wrap: wrap; gap: 4px 7px; max-width: 180px; }
+  .brand small { width: 100%; padding-left: 35px; border: 0; }
+  .top-actions { gap: 4px; }
+  body:is(.light, :not(.light)) .toolbar-button { padding-inline: 8px; }
+  .project-name { flex-wrap: wrap; gap: 3px; }
+}

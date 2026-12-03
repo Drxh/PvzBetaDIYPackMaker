@@ -1,0 +1,95 @@
+/* [UI视觉改造-主题规范] 保留旧样式为兼容基底；此模块只定义编辑器外观变量。 */
+:root {
+  color-scheme: dark;
+  --surface-0: #1e1e1e;
+  --surface-1: #272729;
+  --surface-2: #303033;
+  --surface-3: #38383c;
+  --line: #3c3c40;
+  --line-bright: #535359;
+  --text: #ececef;
+  --muted: #aaaab3;
+  --accent: #8761e8;
+  --accent-bright: #bca4ff;
+  --green: #80cba3;
+  --canvas: #1e1e1e;
+  --shadow: rgb(0 0 0 / 28%);
+  --ui-selected: #3d3355;
+  --ui-hover: #353538;
+  --ui-field: #222224;
+  --ui-danger: #f2a0ac;
+  --ui-danger-bg: #482e36;
+  --ui-warning: #e8c080;
+  --ui-radius: 5px;
+  --ui-control-height: 32px;
+  /* [UI第二轮-网格主题] 只改变覆盖线颜色，不改变网格尺寸、坐标或工程内容。 */
+  --ui-grid-line-light: #d7d7de;
+  --ui-grid-line-dark: #777780;
+  --ui-grid-line: var(--ui-grid-line-dark);
+  /* [UI第三轮-透明工作底] 中性棋盘只属于编辑器，不写入工程或导出。 */
+  --ui-checker-base: #343437;
+  --ui-checker-tile: #3e3e42;
+  /* [UI第四轮-区域语义] 深色沿用原值；浅色分别定义工具栏、画布边界及资源装饰。 */
+  --ui-toolbar: var(--surface-1);
+  --ui-canvas-border: var(--line-bright);
+  --ui-resource-icon: var(--accent-bright);
+  --ui-resource-icon-bg: var(--ui-selected);
+}
+/* [UI第四轮-停用旧浅色规范] 原 Violet / 近白工作区方案不符合最新设计要求，原值保留供追溯：
+   surface-0/canvas:#f3f4f6; surface-2:#f8f8fa; surface-3:#ededf0;
+   line:#dadce3; line-bright:#c7c7d0; text:#25252b; muted:#71717a;
+   accent:#7047ce; accent-bright:#6238bd; selected:#eee8fa; hover:#f0f0f3;
+   checker-base:#fafafa; checker-tile:#eaeaec; shadow:rgb(24 24 35 / 13%); */
+/* [UI第四轮-Construct浅色规范] 中性面板、克制蓝色交互、中灰工作台；只影响编辑器预览。 */
+body.light {
+  color-scheme: light;
+  --surface-0: #f2f3f5;
+  --surface-1: #ffffff;
+  --surface-2: #f2f3f5;
+  --surface-3: #e8eaee;
+  --line: #d5d8de;
+  --line-bright: #bcc2cb;
+  --text: #30343a;
+  --muted: #737983;
+  --accent: #2878b9;
+  --accent-bright: #226da9;
+  --green: #22734d;
+  --canvas: #bfc4cc;
+  --shadow: rgb(30 35 42 / 18%);
+  --ui-selected: #dce8f5;
+  --ui-hover: #e8eef5;
+  --ui-field: #ffffff;
+  --ui-danger: #a52f43;
+  --ui-danger-bg: #fff0f2;
+  --ui-warning: #825600;
+  /* [UI第四轮-网格独立线色] 继续由原网格透明度设置控制，不改变间距或显示逻辑。 */
+  --ui-grid-line-light: #6e8196;
+  --ui-grid-line: var(--ui-grid-line-light);
+  /* [UI第四轮-透明棋盘] 与外部中灰工作区分层，不写入工程内容。 */
+  --ui-checker-base: #e0e3e7;
+  --ui-checker-tile: #c9ced5;
+  --ui-toolbar: #f5f6f7;
+  --ui-canvas-border: #8d96a3;
+  --ui-resource-icon: #626c79;
+  --ui-resource-icon-bg: #f2f3f5;
+}
+/* [UI视觉改造-基础排版] 不覆盖画布节点字体、颜色或任何用户资源。 */
+body { font-family: "Segoe UI", "Microsoft YaHei UI", sans-serif; }
+/* [UI视觉改造-可访问状态] 仅编辑器外壳和表单使用统一焦点与滚动条。 */
+:where(.topbar, .asset-panel, .inspector-panel, .canvas-toolbar, .project-home, dialog) {
+  scrollbar-color: var(--line-bright) transparent;
+  scrollbar-width: thin;
+}
+/* [UI视觉改造-滚动条] 继承主题，避免原生高亮滚动轨道。 */
+::-webkit-scrollbar { width: 9px; height: 9px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 6px; background: var(--line-bright); background-clip: padding-box; }
+/* [UI视觉改造-键盘焦点] 使用 outline 不挤压布局，不改键盘处理。 */
+:where(.topbar, .asset-panel, .inspector-panel, .canvas-toolbar, .project-home, dialog) :focus-visible {
+  outline: 2px solid var(--accent-bright);
+  outline-offset: 2px;
+}
+/* [UI视觉改造-原生控件] Checkbox/range 保留原生行为及尺寸约束。 */
+:where(.asset-panel, .inspector-panel, .canvas-toolbar, dialog) input:is([type="checkbox"], [type="radio"], [type="range"]) { accent-color: var(--accent); }
+/* [UI视觉改造-主题滑块] 去除旧蓝色和投影，保留原位移。 */
+body:is(.light, :not(.light)) .theme-slider { background: var(--accent); box-shadow: none; }

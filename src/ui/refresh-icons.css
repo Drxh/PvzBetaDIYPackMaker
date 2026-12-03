@@ -1,0 +1,110 @@
+/* [UI视觉改造-线性图标] 内嵌 SVG 无新依赖；24px 画板、1.75px 描边，统一显示为16px。 */
+:root {
+  --ui-icon-chevron: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.75%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m6%209%206%206%206-6%22%2F%3E%3C%2Fsvg%3E");
+  --ui-icon-folder: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.75%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%207V5a2%202%200%200%201%202-2h5l2%203h7a2%202%200%200%201%202%202v11a2%202%200%200%201-2%202H5a2%202%200%200%201-2-2Z%22%2F%3E%3C%2Fsvg%3E");
+  --ui-icon-lock: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.75%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%225%22%20y%3D%2210%22%20width%3D%2214%22%20height%3D%2211%22%20rx%3D%222%22%2F%3E%3Cpath%20d%3D%22M8%2010V7a4%204%200%200%201%208%200v3m-4%205v2%22%2F%3E%3C%2Fsvg%3E");
+  --ui-icon-unlock: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.75%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%225%22%20y%3D%2210%22%20width%3D%2214%22%20height%3D%2211%22%20rx%3D%222%22%2F%3E%3Cpath%20d%3D%22M8%2010V7a4%204%200%200%201%208-1m-4%209v2%22%2F%3E%3C%2Fsvg%3E");
+  --ui-icon-edit: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.75%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m15%204%205%205M4%2020l4-1L20%207a2%202%200%200%200-4-4L4%2015Z%22%2F%3E%3C%2Fsvg%3E");
+  --ui-icon-trash: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.75%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%206h18M9%206V3h6v3M5%206l1%2015h12l1-15M10%2010v7m4-7v7%22%2F%3E%3C%2Fsvg%3E");
+  --ui-icon-plus: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.75%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12%205v14M5%2012h14%22%2F%3E%3C%2Fsvg%3E");
+  --ui-icon-search: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.75%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%2210.5%22%20cy%3D%2210.5%22%20r%3D%226.5%22%2F%3E%3Cpath%20d%3D%22m16%2016%205%205%22%2F%3E%3C%2Fsvg%3E");
+  --ui-icon-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.75%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%223%22%20y%3D%223%22%20width%3D%2218%22%20height%3D%2218%22%20rx%3D%222%22%2F%3E%3Ccircle%20cx%3D%228%22%20cy%3D%228%22%20r%3D%221.5%22%2F%3E%3Cpath%20d%3D%22m3%2017%205-5%204%204%204-6%205%207%22%2F%3E%3C%2Fsvg%3E");
+  --ui-icon-button: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.75%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%223%22%20y%3D%226%22%20width%3D%2218%22%20height%3D%2212%22%20rx%3D%223%22%2F%3E%3Cpath%20d%3D%22M8%2012h8%22%2F%3E%3C%2Fsvg%3E");
+  --ui-icon-text: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.75%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M4%206V3h16v3M12%203v18m-4%200h8%22%2F%3E%3C%2Fsvg%3E");
+  --ui-icon-shape: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.75%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m12%202%2010%2010-10%2010L2%2012Z%22%2F%3E%3C%2Fsvg%3E");
+  --ui-icon-sun: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.75%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%224%22%2F%3E%3Cpath%20d%3D%22M12%202v2m0%2016v2M2%2012h2m16%200h2M5%205l1.5%201.5m11%2011L19%2019M5%2019l1.5-1.5m11-11L19%205%22%2F%3E%3C%2Fsvg%3E");
+  --ui-icon-moon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.75%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M20.5%2013.5A9%209%200%200%201%2010.5%203a9%209%200%201%200%2010%2010.5Z%22%2F%3E%3C%2Fsvg%3E");
+  --ui-icon-file: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.75%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M14%202H5v20h14V7Zm0%200v6h5M8%2012h8m-8%204h6%22%2F%3E%3C%2Fsvg%3E");
+  --ui-icon-save: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.75%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M4%203h14l3%203v15H3V3Zm3%200v6h10V3M7%2021v-8h10v8%22%2F%3E%3C%2Fsvg%3E");
+  --ui-icon-export: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.75%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12%2016V3m-5%205%205-5%205%205M4%2013v8h16v-8%22%2F%3E%3C%2Fsvg%3E");
+  --ui-icon-grid: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.75%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%223%22%20y%3D%223%22%20width%3D%2218%22%20height%3D%2218%22%20rx%3D%221%22%2F%3E%3Cpath%20d%3D%22M9%203v18m6-18v18M3%209h18M3%2015h18%22%2F%3E%3C%2Fsvg%3E");
+  --ui-icon-snap: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.75%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M5%203v9a7%207%200%200%200%2014%200V3h-5v9a2%202%200%200%201-4%200V3ZM5%207h5m4%200h5%22%2F%3E%3C%2Fsvg%3E");
+}
+/* [UI视觉改造-原位图标] font-size隐藏旧字符的视觉，保留文本、可访问名称和事件目标；伪元素不接收指针。 */
+:is(.layer-folder-chevron, .layer-folder-toggle, .layer-folder-icon, .layer-row-lock-toggle, .selection-lock, .selection-node-edit, .layer-folder-action, .button-child-layer-lock, .variable-tree-chevron, .condition-variable-tree-toggle, .scene-dropdown-arrow, .search > span, .theme-switch .sun, .theme-switch .moon, #addLayerFolder, .variable-tree-add, .selection-icon) { font-size: 0 !important; }
+:is(.layer-folder-chevron, .layer-folder-toggle, .layer-folder-icon, .layer-row-lock-toggle, .selection-lock, .selection-node-edit, .layer-folder-action, .button-child-layer-lock, .variable-tree-chevron, .condition-variable-tree-toggle, .scene-dropdown-arrow, .search > span, .theme-switch .sun, .theme-switch .moon, #addLayerFolder, .variable-tree-add, .selection-icon)::before {
+  /* [UI第二轮-图标居中] 停用流内图标，避免原字符成为 Grid 匿名项目：display:inline-block;flex:0 0 16px;vertical-align:middle; */
+  content: ""; position: absolute; inset: 0; margin: auto; width: 16px; height: 16px;
+  background: currentColor; mask: var(--ui-icon) center / contain no-repeat; pointer-events: none;
+}
+/* [UI第二轮-定位上下文] 仅现有装饰图标宿主；明确盒尺寸，不改变功能按钮和隐藏条件。 */
+:is(.layer-folder-chevron, .layer-folder-toggle, .layer-folder-icon, .layer-row-lock-toggle, .selection-lock, .selection-node-edit, .layer-folder-action, .button-child-layer-lock, .variable-tree-chevron, .condition-variable-tree-toggle, .scene-dropdown-arrow, .search > span, .theme-switch .sun, .theme-switch .moon, #addLayerFolder, .variable-tree-add, .selection-icon) { position: relative; }
+/* [UI第二轮-内联图标盒] 防止 font-size:0 导致宿主高度坍缩；旋转仍由原状态规则驱动。 */
+:is(.layer-folder-chevron, .layer-folder-icon, .button-child-layer-lock, .variable-tree-chevron, .scene-dropdown-arrow, .search > span, .theme-switch .sun, .theme-switch .moon):not([hidden]) { display: inline-block; width: 16px; height: 16px; flex-shrink: 0; }
+/* [UI第二轮-加号残留] 原 styles.css 的双横线加号仍保留；替换为完整 SVG 后屏蔽第二横线。 */
+.variable-tree-add::after { content: none; }
+/* [UI视觉改造-树展开状态] 只读取原 aria-expanded，点击目标和展开逻辑保持原样。 */
+.layer-folder-toggle { --ui-icon: var(--ui-icon-chevron); }
+.layer-folder-toggle[aria-expanded="false"]::before { transform: rotate(-90deg); }
+:is(.layer-folder-chevron, .variable-tree-chevron, .condition-variable-tree-toggle, .scene-dropdown-arrow) { --ui-icon: var(--ui-icon-chevron); }
+.condition-variable-tree-toggle[aria-expanded="false"]::before { transform: rotate(-90deg); }
+.layer-folder-icon { --ui-icon: var(--ui-icon-folder); color: var(--muted); }
+:is(.selection-lock, .layer-row-lock-toggle) { --ui-icon: var(--ui-icon-unlock); }
+:is(.selection-lock.is-locked, .layer-row-lock-toggle.is-locked, .button-child-layer-lock) { --ui-icon: var(--ui-icon-lock); }
+:is(.selection-node-edit, .layer-folder-action) { --ui-icon: var(--ui-icon-edit); }
+.layer-folder-action.is-delete { --ui-icon: var(--ui-icon-trash); }
+:is(#addLayerFolder, .variable-tree-add) { --ui-icon: var(--ui-icon-plus); }
+.search > span { --ui-icon: var(--ui-icon-search); }
+.selection-icon { --ui-icon: var(--ui-icon-button); }
+.theme-switch .sun { --ui-icon: var(--ui-icon-sun); }
+.theme-switch .moon { --ui-icon: var(--ui-icon-moon); }
+/* [UI第三轮-主题开关对比度] 活动图标位于 Violet 滑块上；仅颜色变化，位置与切换事件不变。 */
+body.light .theme-switch .sun, body:not(.light) .theme-switch .moon { color: #fff; }
+/* [UI第三轮-属性类型图标] 读取现有真实字体预览，不新增状态或业务绑定。 */
+#propertyEditorContent:has(.inspector-font-preview) .selection-icon { --ui-icon: var(--ui-icon-text); }
+/* [UI第三轮-图层占位图标] 仅无真实图片的缩略图，复用原可访问类型标识；绝对定位避免原字符参与布局。 */
+.layer-thumbnail:not(:has(img)) { position: relative; font-size: 0; --ui-icon: var(--ui-icon-shape); }
+/* [UI第三轮-图层图标几何居中] 与其他功能图标相同的16px画板和指针穿透。 */
+.layer-thumbnail:not(:has(img))::before { content: ""; position: absolute; inset: 0; margin: auto; width: 16px; height: 16px; background: currentColor; mask: var(--ui-icon) center / contain no-repeat; pointer-events: none; }
+/* [UI第三轮-图层类型映射] 保留原始名称和文本，不触碰用户缩略图。 */
+.layer-row[aria-label*="文字图层"] .layer-thumbnail { --ui-icon: var(--ui-icon-text); }
+/* [UI第三轮-图层类型映射] 按钮占位只代表编辑器图标。 */
+.layer-row[aria-label*="按钮图层"] .layer-thumbnail { --ui-icon: var(--ui-icon-button); }
+/* [UI第三轮-图层类型映射] 未加载图片使用线性占位。 */
+.layer-row[aria-label*="图片图层"] .layer-thumbnail { --ui-icon: var(--ui-icon-image); }
+/* [UI视觉改造-图标按钮尺寸] 仅针对既有图标按钮，保留 hidden/disabled 条件。 */
+:is(.layer-folder-action, .layer-folder-toggle, .layer-row-lock-toggle) { width: 24px; height: 24px; padding: 0; }
+.layer-folder-actions { gap: 2px; }
+.layer-folder-icon, .layer-folder-chevron { display: grid; place-items: center; }
+/* [UI视觉改造-资源目录图标] 仅目录占位图标，不匹配导入的贴图、缩略图或画布内容。 */
+.asset-thumb:is(.component-button, .component-image, .component-custom, .component-shape, .component-font) { position: relative; font-size: 0; }
+.asset-thumb:is(.component-button, .component-image, .component-custom, .component-shape, .component-font)::before {
+  /* [UI第二轮-资源图标] 绝对居中取代流内 Grid 项，不影响真实资源缩略图。 */
+  content: ""; position: absolute; inset: 0; margin: auto; width: 18px; height: 18px; background: currentColor; mask: var(--ui-icon) center / contain no-repeat; pointer-events: none;
+}
+.component-button { --ui-icon: var(--ui-icon-button); }
+:is(.component-image, .component-custom) { --ui-icon: var(--ui-icon-image); }
+.component-shape { --ui-icon: var(--ui-icon-shape); }
+.component-font { --ui-icon: var(--ui-icon-text); }
+/* [UI视觉改造-工具栏图标] CSS增加图标，不替换按钮标签或绑定。 */
+:is(#openProjectAiPrompt, #newProject, #saveProject, #openProject, #exportRuntimePackage)::before {
+  content: ""; display: inline-block; width: 14px; height: 14px; margin-right: 6px; vertical-align: -2px;
+  background: currentColor; mask: var(--ui-icon) center / contain no-repeat; pointer-events: none;
+}
+#openProjectAiPrompt { --ui-icon: var(--ui-icon-text); }
+#newProject { --ui-icon: var(--ui-icon-plus); }
+#saveProject { --ui-icon: var(--ui-icon-save); }
+#openProject { --ui-icon: var(--ui-icon-folder); }
+#exportRuntimePackage { --ui-icon: var(--ui-icon-export); }
+/* [UI视觉改造-下拉箭头] summary文本保留，尾部字符箭头统一为Chevron。 */
+.canvas-dropdown summary::after {
+  content: ""; display: inline-block; width: 12px; height: 12px; margin-left: 6px; vertical-align: -2px;
+  background: currentColor; mask: var(--ui-icon-chevron) center / contain no-repeat; pointer-events: none;
+}
+.canvas-dropdown[open] summary::after { content: ""; transform: rotate(180deg); }
+/* [UI视觉改造-工具图标] 采用 currentColor mask，双主题可见；不修改 summary 的交互。 */
+.canvas-tools .ui-tool-icon {
+  display: inline-block; width: 14px; height: 14px; margin: 0 6px 0 0; vertical-align: -2px;
+  background: currentColor; mask: var(--ui-icon) center / contain no-repeat; pointer-events: none;
+}
+.ui-tool-grid { --ui-icon: var(--ui-icon-grid); }
+.ui-tool-snap { --ui-icon: var(--ui-icon-snap); }
+/* [UI第二轮-关闭图标] 原按钮与名称保留；统一关闭符号的画板与线宽。 */
+:root { --ui-icon-close: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round'%3E%3Cpath d='m6 6 12 12M18 6 6 18'/%3E%3C/svg%3E"); }
+/* [UI第二轮-关闭图标定位] 不匹配带文字的取消/关闭操作入口。 */
+:is(.button-component-close, .button-editor-close, .text-component-close, .scene-create-close, .project-file-shell > header > button[aria-label^="关闭"], #closeButtonActionVariablePicker, #closeButtonActionLevelPicker, #closeButtonActionPopupPicker) { position: relative; font-size: 0 !important; min-width: 28px; min-height: 28px; }
+/* [UI第二轮-关闭图标绘制] pointer-events:none 保证点击仍命中原父按钮。 */
+:is(.button-component-close, .button-editor-close, .text-component-close, .scene-create-close, .project-file-shell > header > button[aria-label^="关闭"], #closeButtonActionVariablePicker, #closeButtonActionLevelPicker, #closeButtonActionPopupPicker)::before {
+  content: ""; position: absolute; inset: 0; margin: auto; width: 16px; height: 16px; background: currentColor; mask: var(--ui-icon-close) center / contain no-repeat; pointer-events: none;
+}
+

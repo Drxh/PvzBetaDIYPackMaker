@@ -12,8 +12,18 @@
   <!-- [DIY新增-图层拖放与文件夹样式] 当前样式包含图层拖放反馈和文件夹操作控件。 -->
   <link rel="stylesheet" href="styles.css?v=20261203-package-id-compact-1" />
   <link rel="stylesheet" href="src/editor/project-ai-prompt.css?v=20261203-2" />
+  <!-- [UI视觉改造-模块入口] 后置覆盖保留原 CSS；不更改任何编辑器 DOM 或业务脚本。 -->
+  <link rel="stylesheet" href="src/ui/refresh-tokens.css?v=20261203-1" />
+  <!-- [UI视觉改造-工作区] 顶栏、资源、属性、图层和历史视觉。 -->
+  <link rel="stylesheet" href="src/ui/refresh-workspace.css?v=20261203-1" />
+  <!-- [UI视觉改造-辅助界面] 编辑表单、弹窗、菜单的双主题规范。 -->
+  <link rel="stylesheet" href="src/ui/refresh-dialogs.css?v=20261203-1" />
+  <!-- [UI视觉改造-图标] 保留原文本、可访问名称、事件及状态属性。 -->
+  <link rel="stylesheet" href="src/ui/refresh-icons.css?v=20261203-1" />
   </head>
   <body>
+    <!-- [UI视觉改造-主题恢复] 在首屏绘制前恢复 UI 偏好，不改工程数据或点击事件。 -->
+    <script src="src/ui/theme-preference.js?v=20261203-1"></script>
     <main class="app-shell">
       <header class="topbar">
         <div class="brand"><span class="brand-mark">β</span><span>DIY Pack Maker</span><small>Scenes 编辑器</small></div>
@@ -89,7 +99,9 @@
             </div>
             <div class="canvas-tools">
               <details class="canvas-dropdown" id="gridMenu">
-                <summary>▦ 网格</summary>
+                <!-- [UI视觉改造-工具图标] 原 summary 为“▦ 网格”；仅替换无事件依赖的字符装饰。 -->
+                <!-- <summary>▦ 网格</summary> -->
+                <summary><span class="ui-tool-icon ui-tool-grid" aria-hidden="true"></span>网格</summary>
                 <div class="canvas-dropdown-panel">
                   <label>间隔
                     <select id="gridSelect" aria-label="网格间隔">
@@ -107,7 +119,9 @@
                 </div>
               </details>
               <details class="canvas-dropdown" id="snapMenu">
-                <summary>⌁ 吸附</summary>
+                <!-- [UI视觉改造-工具图标] 原 summary 为“⌁ 吸附”；保留 details 原生展开行为。 -->
+                <!-- <summary>⌁ 吸附</summary> -->
+                <summary><span class="ui-tool-icon ui-tool-snap" aria-hidden="true"></span>吸附</summary>
                 <div class="canvas-dropdown-panel">
                   <label class="snap-option"><input id="snapGridEnabled" type="checkbox" checked /> 吸附网格</label>
                   <label class="snap-option"><input id="snapControlsEnabled" type="checkbox" checked /> 吸附控件</label>
