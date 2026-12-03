@@ -15,13 +15,15 @@ function sourceBetween(startMarker, endMarker, source = appSource) {
   return source.slice(start, end);
 }
 
-test('每次网页打开都先显示系统字体读取门禁，完成后才恢复本地资源', () => {
+test('每次网页打开先显示工程主页，并将系统字体读取作为主页上的启动门禁', () => {
   assert.match(htmlSource, /<dialog[^>]+id="systemFontStartupDialog"/);
   assert.match(htmlSource, /id="readSystemFontsOnStartup"/);
   assert.match(appSource, /systemFontStartupController\.open\(\)/);
   assert.match(appSource, /onContinue: \(\) => \{ void restoreSavedResourceBinding\(\); \}/);
+  assert.match(appSource, /void projectHomeController\.open\(\);\s*systemFontStartupController\.open\(\);/);
   const startupTail = appSource.slice(appSource.lastIndexOf('updateCanvasWorkspaceWidth();')).replace(/\/\*[\s\S]*?\*\//g, '');
   assert.match(startupTail, /systemFontStartupController\.open\(\)/);
+  assert.match(startupTail, /void projectHomeController\.open\(\);/);
   assert.doesNotMatch(startupTail, /void restoreSavedResourceBinding\(\);/);
 });
 
@@ -42,7 +44,7 @@ test('读取工程按钮与文件选择 change 均不再调用系统字体读取
   const activeEnd = appSource.indexOf('  const cancelProjectFontLoad', activeStart);
   assert.ok(activeStart >= 0 && activeEnd > activeStart);
   const activeHandlers = appSource.slice(activeStart, activeEnd).replace(/\/\*[\s\S]*?\*\//g, '');
-  assert.match(activeHandlers, /elements\.projectFileInput\.click\(\)/);
+  assert.match(activeHandlers, /openProjectPicker\(\)/);
   assert.match(activeHandlers, /requestProjectLoad\(file\)/);
   assert.doesNotMatch(activeHandlers, /beginProjectLoadFontRead|readSystemFontFamilies|queryLocalFonts|projectLoadFontReadSessionActive/);
 });

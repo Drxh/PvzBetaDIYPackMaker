@@ -13,6 +13,9 @@ const {
   loadPreviewForResource,
   loadSavedResourceBinding,
   saveResourceBinding,
+  listRecentProjects,
+  saveRecentProject,
+  removeRecentProject,
   createCustomAssetLibrary,
   createShapeAssetLibrary,
   createCustomFontLibrary,
@@ -41,6 +44,7 @@ const {
   resolveHistoryShortcut,
   PROJECT_FILE_EXTENSION,
   ensureProjectFileName,
+  normalizeProjectInfo,
   buildProjectDocument,
   inspectProjectFile,
   readProjectFile,
@@ -57,11 +61,16 @@ const {
   testDllScene,
   // [DIY导出-资源包] 运行时 JSON、透明 PNG 与 ZIP 各自独立，当前阶段不生成 DLL。
   createRuntimeJsonExportPlan,
+  shouldForceBakeNativeImages,
   createRuntimeTransparentRasterizer,
   buildRuntimePackageZip,
   patchNewDiyDllTemplate,
   // [DIY新增-DLL 导出配置] 导出窗口与图标压缩逻辑独立于现有资源包导出流程。
   createDllExportMenuController,
+  ensureDllExportPackageIdentifier,
+  parseDllExportPackageIdentifier,
+  makeDllExportPackageIdentifier,
+  createProjectHomeController,
   // [DIY新增-弹窗页签] 控制器由独立脚本提前挂载；必须在主脚本解构，避免页面加载时引用未定义。
   createPopupPanelController,
 } = window.PvzBetaDIYMaker;
@@ -369,12 +378,40 @@ const elements = {
   resourceStatus: document.querySelector('#resourceStatus'),
   resourceStatusDot: document.querySelector('#resourceStatusDot'),
   projectDisplayName: document.querySelector('#projectDisplayName'),
+  editProjectInfo: document.querySelector('#editProjectInfo'),
+  projectHome: document.querySelector('#projectHome'),
+  projectHomeNew: document.querySelector('#projectHomeNew'),
+  projectHomeOpen: document.querySelector('#projectHomeOpen'),
+  projectHomeRecentList: document.querySelector('#projectHomeRecentList'),
   projectNameDialog: document.querySelector('#projectNameDialog'),
   projectNameInput: document.querySelector('#projectNameInput'),
   projectNameMessage: document.querySelector('#projectNameMessage'),
   closeProjectName: document.querySelector('#closeProjectName'),
   cancelProjectName: document.querySelector('#cancelProjectName'),
   saveProjectName: document.querySelector('#saveProjectName'),
+  projectSettingsDialog: document.querySelector('#projectSettingsDialog'),
+  projectSettingsTitle: document.querySelector('#projectSettingsTitle'),
+  projectSettingsSubtitle: document.querySelector('#projectSettingsSubtitle'),
+  projectSettingsName: document.querySelector('#projectSettingsName'),
+  projectSettingsAuthor: document.querySelector('#projectSettingsAuthor'),
+  projectSettingsPackageMiddle: document.querySelector('#projectSettingsPackageMiddle'),
+  projectSettingsPackageSuffix: document.querySelector('#projectSettingsPackageSuffix'),
+  projectSettingsPackageIdLock: document.querySelector('#projectSettingsPackageIdLock'),
+  projectSettingsPackageIdWarning: document.querySelector('#projectSettingsPackageIdWarning'),
+  projectSettingsVersion: document.querySelector('#projectSettingsVersion'),
+  projectSettingsDescription: document.querySelector('#projectSettingsDescription'),
+  projectSettingsIconCanvas: document.querySelector('#projectSettingsIconCanvas'),
+  projectSettingsIconCrop: document.querySelector('#projectSettingsIconCrop'),
+  projectSettingsIconZoom: document.querySelector('#projectSettingsIconZoom'),
+  projectSettingsIconOffsetX: document.querySelector('#projectSettingsIconOffsetX'),
+  projectSettingsIconOffsetY: document.querySelector('#projectSettingsIconOffsetY'),
+  projectSettingsIconInput: document.querySelector('#projectSettingsIconInput'),
+  chooseProjectSettingsIcon: document.querySelector('#chooseProjectSettingsIcon'),
+  clearProjectSettingsIcon: document.querySelector('#clearProjectSettingsIcon'),
+  projectSettingsMessage: document.querySelector('#projectSettingsMessage'),
+  closeProjectSettings: document.querySelector('#closeProjectSettings'),
+  cancelProjectSettings: document.querySelector('#cancelProjectSettings'),
+  saveProjectSettings: document.querySelector('#saveProjectSettings'),
   projectSaveStatus: document.querySelector('#projectSaveStatus'),
   newProject: document.querySelector('#newProject'),
   saveProject: document.querySelector('#saveProject'),
@@ -391,9 +428,13 @@ const elements = {
   dllExportPackageNameHint: document.querySelector('#dllExportPackageNameHint'),
   dllExportAuthor: document.querySelector('#dllExportAuthor'),
   dllExportAuthorHint: document.querySelector('#dllExportAuthorHint'),
-  dllExportPackageId: document.querySelector('#dllExportPackageId'),
+  dllExportPackageMiddle: document.querySelector('#dllExportPackageMiddle'),
+  dllExportPackageSuffix: document.querySelector('#dllExportPackageSuffix'),
+  dllExportPackageIdLock: document.querySelector('#dllExportPackageIdLock'),
+  dllExportPackageIdWarning: document.querySelector('#dllExportPackageIdWarning'),
   dllExportVersion: document.querySelector('#dllExportVersion'),
   dllExportDescription: document.querySelector('#dllExportDescription'),
+  dllExportForceBakeNativeImages: document.querySelector('#dllExportForceBakeNativeImages'),
   chooseDllExportIcon: document.querySelector('#chooseDllExportIcon'),
   dllExportIconInput: document.querySelector('#dllExportIconInput'),
   dllExportRemoveIcon: document.querySelector('#dllExportRemoveIcon'),
@@ -402,7 +443,6 @@ const elements = {
   dllExportIconZoom: document.querySelector('#dllExportIconZoom'),
   dllExportIconOffsetX: document.querySelector('#dllExportIconOffsetX'),
   dllExportIconOffsetY: document.querySelector('#dllExportIconOffsetY'),
-  dllExportIconHint: document.querySelector('#dllExportIconHint'),
   dllExportError: document.querySelector('#dllExportError'),
   projectFileInput: document.querySelector('#projectFileInput'),
   projectLoadConfirmDialog: document.querySelector('#projectLoadConfirmDialog'),
@@ -510,6 +550,8 @@ const systemFontStartupController = createSystemFontStartupController({
   readSystemFontFamilies,
   applyCatalog: applySystemFontCatalog,
   fallbackCatalog: { source: 'fallback', families: FALLBACK_FONTS.map((family) => ({ family, label: family })) },
+  // [DIY修复-启动弹窗顺序] 工程主页在启动即展示；只有字体读取完成后才允许检查
+  // 原生资源，避免本地资源选择窗口抢在字体授权窗口前出现。
   onContinue: () => { void restoreSavedResourceBinding(); },
 });
 const textComponentPreview = createTextComponentPreview({
@@ -700,6 +742,10 @@ function clearAssetSearch() {
 // 不能等到历史状态实例之后再声明，否则首次渲染会触发 TDZ 错误。
 let currentProjectName = '未命名 DIY 包';
 let currentProjectCreatedAt = new Date().toISOString();
+// [DIY工程信息] 名称、作者、包标识符、版本、简介与裁剪后的图标随工程文件保存；浏览器文件句柄仅用于最近工程。
+let currentProjectInfo = normalizeProjectInfo();
+let currentProjectFileHandle = null;
+let pendingProjectFileHandle = null;
 let projectDirty = false;
 let pendingProjectFile = null;
 let pendingProjectNameHistoryBefore = null;
@@ -709,9 +755,15 @@ let pendingProjectNameHistoryBefore = null;
 const dllExportMenuController = createDllExportMenuController({
   elements,
   getDefaultPackageName: () => currentProjectName,
+  getDefaultProjectInfo: () => currentProjectInfo,
+  // [DIY导出-原生缩放防偏移] 检测到任意缩放的原生 DDImage（含按钮子贴图）时，
+  // DLL 导出窗口必须强制启用烘焙，避免用户遗漏后得到偏移的运行时画面。
+  shouldForceBakeNativeImages: () => shouldForceBakeNativeImages(captureProjectHistorySnapshot(), {
+    resolveNativeAddress: (resourceId) => findDDImage(resourceId)?.address ?? null,
+  }),
   // [DIY打包-DLL 场景资源] JSON 与 Image(ID) 的透明 PNG 必须同步生成并一起写入 DLL。
   // 原生 DDImage 仍只写稳定地址，绝不重复烘焙游戏已有贴图。
-  getRuntimeExportPlan: async () => {
+  getRuntimeExportPlan: async ({ forceBakeNativeImages = false } = {}) => {
     const snapshot = captureProjectHistorySnapshot();
     const legacyLevels = (snapshot.levels?.levels ?? []).filter((level) => !Array.isArray(level.diyPatches));
     const levelDiyBytesById = new Map(await Promise.all(legacyLevels.map(async (level) => {
@@ -727,14 +779,24 @@ const dllExportMenuController = createDllExportMenuController({
         const entry = findDDImage(resourceId);
         return entry ? boundResources?.manifest?.get(entry.name)?.resourceGroup ?? null : null;
       },
+      forceBakeNativeImages,
     });
     const rasterizer = createRuntimeTransparentRasterizer({
       resolveImage: async (image) => {
-        if (typeof image === 'string') return customAssetLibrary.get(image)?.objectUrl ?? null;
+        if (typeof image === 'string') {
+          const nativeEntry = findDDImage(image);
+          if (nativeEntry && boundResources) return (await loadPreviewForDDImage(nativeEntry, boundResources))?.objectUrl ?? null;
+          return customAssetLibrary.get(image)?.objectUrl ?? null;
+        }
         if (!image) return null;
         if (image.objectUrl) return image.objectUrl;
         if (image.source === 'custom') return customAssetLibrary.get(image.resourceId)?.objectUrl ?? null;
         if (image.source === 'shapes') return shapeAssetLibrary.get(image.resourceId)?.objectUrl ?? null;
+        // 强制烘焙原生 DDImage 时，通过当前已绑定的本地资源读取预览地址；
+        // 不能把 0x 地址交给浏览器 Canvas，否则会生成空白 PNG。
+        const nativeId = image.source === 'native' ? (image.resourceId ?? image.name) : (image.resourceId ?? image.address);
+        const nativeEntry = nativeId ? findDDImage(nativeId) : null;
+        if (nativeEntry && boundResources) return (await loadPreviewForDDImage(nativeEntry, boundResources))?.objectUrl ?? null;
         return null;
       },
     });
@@ -748,6 +810,34 @@ const dllExportMenuController = createDllExportMenuController({
     };
   },
   showMessage: showProjectFileMessage,
+});
+
+// [DIY工程主页] 优先复用用户此前授权的文件句柄；file:// 页面没有句柄时改读本机缓存的 JSON 快照。
+const projectHomeController = createProjectHomeController({
+  elements,
+  listRecentProjects,
+  removeRecentProject,
+  onNew: () => openProjectSettings('new'),
+  onOpen: () => { void openProjectPicker(); },
+  onOpenRecent: async (entry) => {
+    if (entry.handle) {
+      const file = await entry.handle.getFile();
+      pendingProjectFileHandle = entry.handle;
+      void requestProjectLoad(file);
+      return true;
+    }
+    if (!entry.cachedDocument) throw new Error('最近工程缓存无效');
+    // [DIY工程主页-缓存读取] readProjectFile 只需要 name/text；不伪造 File 或路径，
+    // 避免浏览器安全模型把缓存恢复误判为用户磁盘文件访问。
+    const cachedText = JSON.stringify(entry.cachedDocument);
+    const cachedFile = {
+      name: `${String(entry.name || '未命名工程')}.pvzdiyproject.json`,
+      text: async () => cachedText,
+    };
+    pendingProjectFileHandle = null;
+    void requestProjectLoad(cachedFile);
+    return true;
+  },
 });
 
 // [DIY预留-关卡本地会话] 关卡尚未拥有 JSON/导出格式；目录读取结果仅保留在当前页面会话。
@@ -810,7 +900,7 @@ const conditionEditorController = createConditionEditorController({
 function captureProjectHistorySnapshot() {
   return {
     // [DIY新增-工程名称历史] 名称只用于浏览器会话内的撤回/重做；写入 JSON 时由文件控制器剔除。
-    projectMeta: { name: currentProjectName },
+    projectMeta: { name: currentProjectName, info: currentProjectInfo },
     scenes: sceneManager.getSnapshot(),
     variables: variableLibrary.getSnapshot(),
     buttonComponents: buttonComponentLibrary.getSnapshot(),
@@ -1036,6 +1126,10 @@ function restoreProjectHistorySnapshot(snapshot) {
     // 兼容旧快照与从工程 JSON 读取的无 projectMeta 数据。
     if (typeof snapshot?.projectMeta?.name === 'string' && snapshot.projectMeta.name.trim()) {
       currentProjectName = snapshot.projectMeta.name.trim();
+      // 兼容只有名称的旧历史快照：不能因为旧快照缺少工程信息而抹掉作者、图标等已保存内容。
+      if (Object.prototype.hasOwnProperty.call(snapshot.projectMeta, 'info')) {
+        currentProjectInfo = normalizeProjectInfo(snapshot.projectMeta.info);
+      }
       updateProjectFileUi();
     }
 
@@ -1189,32 +1283,238 @@ function saveProjectName() {
   return true;
 }
 
-async function saveCurrentProject() {
+// [DIY工程信息编辑] 顶部工程名不再只改名称；与新建工程共享完整元数据表单，保存后才写工程历史。
+let projectSettingsMode = 'edit';
+let projectSettingsIconDataUrl = '';
+// [DIY工程信息图标裁剪] 工程文件只保存裁剪压缩后的 80×70 PNG；原图只在当前弹窗会话中用于缩放与位移。
+let projectSettingsSourceImage = null;
+let projectSettingsSourceUrl = null;
+let projectSettingsIconCrop = { zoom: 1, offsetX: 0, offsetY: 0 };
+let projectSettingsPackageIdentifierUnlocked = false;
+
+// [DIY包标识符] 新旧工程都在打开信息窗口时补齐 6 位秒级时间 ID；中间名允许为空，
+// 仅在导出阶段才按规则补为 modpack，避免编辑工程信息时擅自改写用户输入。
+function hydrateProjectSettingsPackageIdentifier(packageId = '') {
+  const parsed = parseDllExportPackageIdentifier(ensureDllExportPackageIdentifier(packageId));
+  elements.projectSettingsPackageMiddle.value = parsed.middle;
+  elements.projectSettingsPackageSuffix.value = parsed.suffix;
+  setProjectSettingsPackageIdentifierLocked(true);
+  updateProjectSettingsPackageIdentifierWarning();
+}
+
+function readProjectSettingsPackageIdentifier() {
+  const middle = String(elements.projectSettingsPackageMiddle.value ?? '').trim();
+  const suffix = String(elements.projectSettingsPackageSuffix.value ?? '').trim();
+  const parsed = parseDllExportPackageIdentifier(makeDllExportPackageIdentifier(middle, suffix));
+  const error = parsed ? '' : '包标识符中间名只能使用英文字母或数字，ID 必须为 6 位英文字母或数字。';
+  return Object.freeze({ error, value: error ? '' : makeDllExportPackageIdentifier(parsed.middle, parsed.suffix), parsed });
+}
+
+// [DIY包标识符-ID 锁] 锁仅控制输入，不写工程数据和历史；新建完成或重新打开窗口时始终恢复锁定。
+function setProjectSettingsPackageIdentifierLocked(locked) {
+  projectSettingsPackageIdentifierUnlocked = !locked;
+  elements.projectSettingsPackageSuffix.disabled = locked;
+  elements.projectSettingsPackageIdLock.textContent = locked ? '🔒' : '🔓';
+  elements.projectSettingsPackageIdLock.title = locked ? '解除 ID 锁定' : '锁定 ID';
+  elements.projectSettingsPackageIdLock.setAttribute('aria-label', locked ? '解除包唯一标识 ID 锁定' : '锁定包唯一标识 ID');
+  elements.projectSettingsPackageIdLock.setAttribute('aria-pressed', String(!locked));
+  elements.projectSettingsPackageIdWarning.hidden = locked;
+}
+
+function updateProjectSettingsPackageIdentifierWarning() {
+  // 解锁时始终说明 ID 用途；是否实际改动不会阻止保存。
+  elements.projectSettingsPackageIdWarning.hidden = !projectSettingsPackageIdentifierUnlocked;
+}
+
+function setProjectSettingsMessage(message = '') {
+  elements.projectSettingsMessage.textContent = message;
+  elements.projectSettingsMessage.hidden = !message;
+}
+
+function drawProjectSettingsIcon(dataUrl = '') {
+  const canvas = elements.projectSettingsIconCanvas;
+  if (!canvas) return;
+  const context = canvas.getContext('2d');
+  context.clearRect(0, 0, canvas.width, canvas.height);
+  if (!dataUrl) return;
+  const image = new Image();
+  image.onload = () => {
+    const scale = Math.max(canvas.width / image.naturalWidth, canvas.height / image.naturalHeight);
+    const width = image.naturalWidth * scale;
+    const height = image.naturalHeight * scale;
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
+  };
+  image.src = dataUrl;
+}
+
+function releaseProjectSettingsSourceIcon() {
+  if (projectSettingsSourceUrl) URL.revokeObjectURL(projectSettingsSourceUrl);
+  projectSettingsSourceImage = null;
+  projectSettingsSourceUrl = null;
+  projectSettingsIconCrop = { zoom: 1, offsetX: 0, offsetY: 0 };
+  elements.projectSettingsIconInput.value = '';
+  elements.projectSettingsIconZoom.value = '1';
+  elements.projectSettingsIconOffsetX.value = '0';
+  elements.projectSettingsIconOffsetY.value = '0';
+  elements.projectSettingsIconCrop.hidden = true;
+}
+
+function renderProjectSettingsIconCrop() {
+  const canvas = elements.projectSettingsIconCanvas;
+  if (!canvas) return;
+  const context = canvas.getContext('2d');
+  context.clearRect(0, 0, canvas.width, canvas.height);
+  if (!projectSettingsSourceImage) {
+    elements.projectSettingsIconCrop.hidden = true;
+    return;
+  }
+  const baseScale = Math.max(canvas.width / projectSettingsSourceImage.naturalWidth, canvas.height / projectSettingsSourceImage.naturalHeight);
+  const scale = baseScale * projectSettingsIconCrop.zoom;
+  const width = projectSettingsSourceImage.naturalWidth * scale;
+  const height = projectSettingsSourceImage.naturalHeight * scale;
+  const travelX = Math.max(0, (width - canvas.width) / 2);
+  const travelY = Math.max(0, (height - canvas.height) / 2);
+  const x = (canvas.width - width) / 2 + travelX * (projectSettingsIconCrop.offsetX / 100);
+  const y = (canvas.height - height) / 2 + travelY * (projectSettingsIconCrop.offsetY / 100);
+  context.drawImage(projectSettingsSourceImage, x, y, width, height);
+  elements.projectSettingsIconCrop.hidden = false;
+}
+
+async function serializeProjectSettingsIcon() {
+  if (!projectSettingsSourceImage) return projectSettingsIconDataUrl;
+  const result = await window.PvzBetaDIYMaker.compressDllExportIconCanvas(elements.projectSettingsIconCanvas);
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.readAsDataURL(result.blob);
+  });
+}
+
+function openProjectSettings(mode = 'edit') {
+  if (!elements.projectSettingsDialog?.showModal) return;
+  projectSettingsMode = mode;
+  const isNew = mode === 'new';
+  const info = isNew ? normalizeProjectInfo() : currentProjectInfo;
+  elements.projectSettingsTitle.textContent = isNew ? '新建工程' : '工程信息';
+  elements.projectSettingsSubtitle.textContent = isNew ? '填写工程与后续导出所需的基本信息' : '修改当前工程的信息';
+  elements.saveProjectSettings.textContent = isNew ? '创建工程' : '保存';
+  elements.projectSettingsName.value = isNew ? '未命名 DIY 包' : currentProjectName;
+  elements.projectSettingsAuthor.value = info.author;
+  elements.projectSettingsVersion.value = info.version === 'v0.0.1' ? '' : info.version;
+  elements.projectSettingsDescription.value = info.description;
+  releaseProjectSettingsSourceIcon();
+  projectSettingsIconDataUrl = info.iconDataUrl;
+  hydrateProjectSettingsPackageIdentifier(info.packageId);
+  drawProjectSettingsIcon(projectSettingsIconDataUrl);
+  setProjectSettingsMessage();
+  if (!elements.projectSettingsDialog.open) elements.projectSettingsDialog.showModal();
+  elements.projectSettingsName.focus();
+  if (isNew) elements.projectSettingsName.select();
+}
+
+function closeProjectSettings() {
+  releaseProjectSettingsSourceIcon();
+  if (elements.projectSettingsDialog?.open) elements.projectSettingsDialog.close();
+}
+
+async function loadProjectSettingsIcon(file) {
+  if (!file) return;
+  if (!/^image\/(png|jpeg|webp)$/iu.test(file.type) && !/\.(png|jpe?g|webp)$/iu.test(file.name)) {
+    setProjectSettingsMessage('图标仅支持 PNG、JPEG 或 WebP 图片。');
+    return;
+  }
   try {
+    releaseProjectSettingsSourceIcon();
+    const url = URL.createObjectURL(file);
+    projectSettingsSourceUrl = url;
+    const image = new Image();
+    await new Promise((resolve, reject) => { image.onload = resolve; image.onerror = reject; image.src = url; });
+    projectSettingsSourceImage = image;
+    projectSettingsIconDataUrl = '';
+    renderProjectSettingsIconCrop();
+    setProjectSettingsMessage();
+  } catch (error) {
+    releaseProjectSettingsSourceIcon();
+    setProjectSettingsMessage(error?.message || '无法处理图标。');
+  }
+}
+
+async function saveProjectSettings() {
+  const name = normalizeProjectName(elements.projectSettingsName.value);
+  const nameError = getProjectNameError(name);
+  if (nameError) { setProjectSettingsMessage(nameError); return false; }
+  const author = String(elements.projectSettingsAuthor.value ?? '').trim();
+  if (window.PvzBetaDIYMaker.measureDllExportMetaLength(author) > 16) { setProjectSettingsMessage('作者最多 8 个中文字符等效长度。'); return false; }
+  const packageIdentifier = readProjectSettingsPackageIdentifier();
+  if (packageIdentifier.error) { setProjectSettingsMessage(packageIdentifier.error); return false; }
+  let iconDataUrl;
+  try {
+    iconDataUrl = await serializeProjectSettingsIcon();
+  } catch (error) {
+    setProjectSettingsMessage(error?.message || '图标无法压缩。');
+    return false;
+  }
+  const info = normalizeProjectInfo({
+    author,
+    packageId: packageIdentifier.value,
+    version: elements.projectSettingsVersion.value,
+    description: elements.projectSettingsDescription.value,
+    iconDataUrl,
+  });
+  if (projectSettingsMode === 'new') {
+    closeProjectSettings();
+    createNewProject(info, name);
+    projectHomeController.close();
+    return true;
+  }
+  const before = captureProjectHistorySnapshot();
+  currentProjectName = name;
+  currentProjectInfo = info;
+  updateProjectFileUi();
+  // [DIY工程信息历史边界] 此窗口只提交内存中的工程信息；不得触发“保存工程”的文件选择。
+  // 只有信息确实变化时，统一历史系统才会写入“修改工程信息”并标记工程未保存。
+  recordProjectHistoryFromSnapshot(before, { historyLabel: `修改工程信息 ${name}` });
+  closeProjectSettings();
+  return true;
+}
+
+async function saveCurrentProject(preselectedDestination = null) {
+  try {
+    // [DIY修复-工程名与文件名分离] 仅把工程名作为建议文件名；用户在系统窗口选择的
+    // 文件名只用于写入目标，绝不能反向改写工程 JSON 的 meta.name 或顶部显示。
     const fileName = ensureProjectFileName(currentProjectName) ?? ensureProjectFileName('未命名 DIY 包');
     // 在点击“保存工程”的手势内优先打开系统另存为窗口，保证用户可以选择目录与最终文件名。
-    const destination = await chooseProjectSaveDestination(fileName);
+    const destination = preselectedDestination ?? await chooseProjectSaveDestination(fileName);
     if (!destination) {
       pendingNewProjectAfterSave = false;
       return false;
     }
     const selectedFileName = ensureProjectFileName(destination.handle?.name ?? fileName) ?? fileName;
-    const selectedProjectName = selectedFileName.replace(PROJECT_FILE_EXTENSION, '');
     const projectDocument = await buildProjectDocument({
       snapshot: captureProjectHistorySnapshot(),
       customAssetLibrary,
       customFontLibrary,
-      name: selectedProjectName,
+      name: currentProjectName,
+      projectInfo: currentProjectInfo,
       createdAt: currentProjectCreatedAt,
     });
     if (destination.handle) await writeProjectDocument(destination.handle, projectDocument);
     else downloadProjectDocument(projectDocument, selectedFileName);
-    currentProjectName = projectDocument.meta.name;
+    currentProjectFileHandle = destination.handle ?? null;
+    // [DIY工程主页-下载保存缓存] 普通下载没有 FileSystemHandle，也必须缓存 JSON，
+    // 否则重启浏览器后“最近工程”会错误显示为空。
+    await saveRecentProject({
+      handle: currentProjectFileHandle,
+      name: projectDocument.meta.name,
+      createdAt: projectDocument.meta.createdAt,
+      projectDocument,
+    });
     currentProjectCreatedAt = projectDocument.meta.createdAt;
     markProjectSaved();
     if (pendingNewProjectAfterSave) {
       pendingNewProjectAfterSave = false;
-      createNewProject();
+      openProjectSettings('new');
     }
     return true;
   } catch (error) {
@@ -1243,15 +1543,39 @@ async function chooseProjectSaveDestination(fileName) {
   }
 }
 
-function createNewProject() {
+// [DIY工程主页-读取工程] Chrome/Edge 优先取得可持久化文件句柄，才能在主页一键再次读取；
+// 不支持该 API 时保留普通 input 文件选择，工程读取本身不受影响。
+async function openProjectPicker() {
+  if (typeof window.showOpenFilePicker !== 'function') {
+    pendingProjectFileHandle = null;
+    elements.projectFileInput.value = '';
+    elements.projectFileInput.click();
+    return;
+  }
+  try {
+    const [handle] = await window.showOpenFilePicker({
+      multiple: false,
+      types: [{ description: 'DIY Pack Maker 工程', accept: { 'application/json': ['.json'] } }],
+    });
+    if (!handle) return;
+    pendingProjectFileHandle = handle;
+    void requestProjectLoad(await handle.getFile());
+  } catch (error) {
+    if (error?.name !== 'AbortError') showProjectFileMessage(`无法选择工程文件：${error?.message || '未知错误'}`);
+  }
+}
+
+function createNewProject(projectInfo = null, projectName = '未命名 DIY 包') {
   const previousSnapshot = captureProjectHistorySnapshot();
   let assetTransaction = null;
   try {
     assetTransaction = customAssetLibrary.applyProjectAssetStage({ assets: [], nextId: 1 });
     if (restoreProjectHistorySnapshot(structuredClone(newProjectSnapshot)) === false) throw new Error('无法恢复空白工程');
     assetTransaction.commit();
-    currentProjectName = '未命名 DIY 包';
+    currentProjectName = normalizeProjectName(projectName) || '未命名 DIY 包';
     currentProjectCreatedAt = new Date().toISOString();
+    currentProjectInfo = normalizeProjectInfo(projectInfo);
+    currentProjectFileHandle = null;
     projectHistory.reset();
     pruneCustomAssetHistoryCache();
     projectDirty = false;
@@ -1273,7 +1597,7 @@ function requestNewProject() {
     elements.projectNewConfirmDialog.showModal();
     return;
   }
-  createNewProject();
+  openProjectSettings('new');
 }
 
 function replaceMissingProjectFonts(project, fallbacks) {
@@ -1334,6 +1658,7 @@ async function applyProjectFile(file) {
   const previousSnapshot = captureProjectHistorySnapshot();
   const previousName = currentProjectName;
   const previousCreatedAt = currentProjectCreatedAt;
+  const previousInfo = currentProjectInfo;
   let assetTransaction = null;
   try {
     updateProjectLoadProgress(78, '正在恢复自定义资源', '正在恢复自定义贴图、形状和字体数据。');
@@ -1354,6 +1679,15 @@ async function applyProjectFile(file) {
     assetTransaction.commit();
     currentProjectName = prepared.name;
     currentProjectCreatedAt = String(prepared.document.meta.createdAt || new Date().toISOString());
+    currentProjectInfo = prepared.projectInfo;
+    currentProjectFileHandle = pendingProjectFileHandle;
+    pendingProjectFileHandle = null;
+    await saveRecentProject({
+      handle: currentProjectFileHandle,
+      name: currentProjectName,
+      createdAt: currentProjectCreatedAt,
+      projectDocument: prepared.document,
+    });
     // 原生贴图目录仍由用户已绑定的 resources.xml/images 持有，读取工程不得重建它；只刷新项目自带资源与计数。
     if (activeResourceFolder === 'custom') renderCustomImageFolder();
     else if (activeResourceFolder === 'images') renderImageFolder();
@@ -1370,6 +1704,8 @@ async function applyProjectFile(file) {
     projectDirty = false;
     updateProjectFileUi();
     renderProjectHistoryList();
+    // 从欢迎页读取成功后才关闭欢迎页；解析、字体或资源校验失败时仍保留入口以便改选工程。
+    projectHomeController.close();
     updateProjectLoadProgress(100, '工程读取完成', '场景、控件、变量与资源目录已刷新。');
     closeProjectLoadProgress();
     return true;
@@ -1382,6 +1718,8 @@ async function applyProjectFile(file) {
     }
     currentProjectName = previousName;
     currentProjectCreatedAt = previousCreatedAt;
+    currentProjectInfo = previousInfo;
+    pendingProjectFileHandle = null;
     updateProjectFileUi();
     closeProjectLoadProgress();
     showProjectFileMessage(`读取工程失败，当前工程未被替换：${error?.message || '未知错误'}`);
@@ -1990,11 +2328,26 @@ async function exportRuntimeResourcePackage() {
 
 // [DIY工程文件] 保存快捷键不创建历史项，只为当前历史游标添加保存标记，并直接打开系统另存为窗口。
 function attachProjectFileEvents() {
+  // 顶部新建仍保留未保存工程确认；确认丢弃或保存旧工程后才打开新工程信息表单。
   elements.newProject.addEventListener('click', requestNewProject);
   elements.saveProject.addEventListener('click', () => { void saveCurrentProject(); });
   elements.exportRuntimePackage.addEventListener('click', () => dllExportMenuController.open());
   dllExportMenuController.attachEvents();
-  elements.projectDisplayName.addEventListener('click', openProjectNameDialog);
+  projectHomeController.attachEvents();
+  // [DIY工程信息入口] 顶部包名仅展示；只有明确的按钮才能打开主要信息编辑窗口，避免误触改名。
+  elements.editProjectInfo.addEventListener('click', () => openProjectSettings('edit'));
+  elements.closeProjectSettings.addEventListener('click', closeProjectSettings);
+  elements.cancelProjectSettings.addEventListener('click', closeProjectSettings);
+  elements.saveProjectSettings.addEventListener('click', saveProjectSettings);
+  elements.projectSettingsPackageMiddle.addEventListener('input', () => setProjectSettingsMessage());
+  elements.projectSettingsPackageSuffix.addEventListener('input', () => { setProjectSettingsMessage(); updateProjectSettingsPackageIdentifierWarning(); });
+  elements.projectSettingsPackageIdLock.addEventListener('click', () => setProjectSettingsPackageIdentifierLocked(projectSettingsPackageIdentifierUnlocked));
+  elements.chooseProjectSettingsIcon.addEventListener('click', () => { elements.projectSettingsIconInput.value = ''; elements.projectSettingsIconInput.click(); });
+  elements.clearProjectSettingsIcon.addEventListener('click', () => { releaseProjectSettingsSourceIcon(); projectSettingsIconDataUrl = ''; drawProjectSettingsIcon(); void updateProjectSettingsIconHint(); });
+  elements.projectSettingsIconInput.addEventListener('change', () => { void loadProjectSettingsIcon(elements.projectSettingsIconInput.files?.[0]); });
+  elements.projectSettingsIconZoom.addEventListener('input', () => { projectSettingsIconCrop.zoom = Number(elements.projectSettingsIconZoom.value) || 1; renderProjectSettingsIconCrop(); });
+  elements.projectSettingsIconOffsetX.addEventListener('input', () => { projectSettingsIconCrop.offsetX = Number(elements.projectSettingsIconOffsetX.value) || 0; renderProjectSettingsIconCrop(); });
+  elements.projectSettingsIconOffsetY.addEventListener('input', () => { projectSettingsIconCrop.offsetY = Number(elements.projectSettingsIconOffsetY.value) || 0; renderProjectSettingsIconCrop(); });
   elements.closeProjectName.addEventListener('click', closeProjectNameDialog);
   elements.cancelProjectName.addEventListener('click', closeProjectNameDialog);
   elements.saveProjectName.addEventListener('click', saveProjectName);
@@ -2016,14 +2369,14 @@ function attachProjectFileEvents() {
     elements.projectFileInput.click();
   });
   */
-  // [DIY工程文件-读取按钮只打开文件选择器] 系统字体已在网页启动门禁中读取；此处只负责选择工程文件。
+  // [DIY工程文件-读取按钮只打开文件选择器] 系统字体已在网页启动门禁中读取；此处优先取得可复用文件句柄，不支持时仍使用普通选择器。
   elements.openProject.addEventListener('click', () => {
-    elements.projectFileInput.value = '';
-    elements.projectFileInput.click();
+    void openProjectPicker();
   });
   // [DIY工程文件-选择后读取] 选择工程文件只进入工程解析流程，不再请求系统字体权限。
   elements.projectFileInput.addEventListener('change', () => {
     const file = elements.projectFileInput.files?.[0];
+    pendingProjectFileHandle = null;
     if (file) void requestProjectLoad(file);
   });
   /* [DIY停用-工程文件选择取消时清理字体请求] 系统字体读取已移出工程文件选择流程，不再需要 resolver 会话清理。
@@ -2106,7 +2459,8 @@ function attachProjectFileEvents() {
   elements.cancelProjectNew.addEventListener('click', () => elements.projectNewConfirmDialog.close());
   elements.discardProjectNew.addEventListener('click', () => {
     pendingNewProjectAfterSave = false;
-    createNewProject();
+    elements.projectNewConfirmDialog.close();
+    openProjectSettings('new');
   });
   elements.saveProjectNew.addEventListener('click', () => {
     pendingNewProjectAfterSave = true;
@@ -8369,6 +8723,7 @@ async function downloadProjectForDebug(name = 'DIYPackMaker-调试工程') {
     customAssetLibrary,
     customFontLibrary,
     name: fileName.replace(PROJECT_FILE_EXTENSION, ''),
+    projectInfo: currentProjectInfo,
     createdAt: currentProjectCreatedAt,
   });
   downloadProjectDocument(projectDocument, fileName);
@@ -8383,6 +8738,7 @@ window.DIYPackMakerDebug = Object.assign(window.DIYPackMakerDebug ?? {}, {
     customAssetLibrary,
     customFontLibrary,
     name: currentProjectName,
+    projectInfo: currentProjectInfo,
     createdAt: currentProjectCreatedAt,
   }),
 });
@@ -8397,5 +8753,7 @@ updateCanvasWorkspaceWidth();
 /* [DIY停用-页面启动直接检查资源] 旧流程可能在系统字体读取弹窗上方叠加本地资源弹窗；现改为字体门禁完成后再恢复资源绑定。
 void restoreSavedResourceBinding();
 */
-// [DIY新增-页面启动系统字体门禁] 每次网页打开都要求用户在直接点击中尝试读取系统字体；完成后再进入编辑器并恢复本地资源。
+// [DIY修复-首页先行] 系统字体读取窗口作为工程主页上的启动遮罩出现，避免先看到孤立门禁、
+// 再突然切换到主页。原生资源恢复由字体读取成功后的 onContinue 串行触发。
+void projectHomeController.open();
 systemFontStartupController.open();

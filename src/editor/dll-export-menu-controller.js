@@ -126,22 +126,55 @@
     return `还可输入 ${Number.isInteger(remaining) ? remaining : remaining.toFixed(1)} 个字符`;
   }
 
-  // 包标识符只作后续 DLL 元数据的默认值：保留 ASCII 字符，其他字符转成稳定 Unicode 编码。
-  function makePackageIdentifier(value) {
-    const source = String(value ?? '').trim();
-    const slug = Array.from(source).map((character) => {
-      if (/^[a-z0-9]$/i.test(character)) return character.toLowerCase();
-      if (/^[._-]$/.test(character)) return '-';
-      return `u${character.codePointAt(0).toString(16)}`;
-    }).join('').replace(/-+/g, '-').replace(/^-+|-+$/g, '');
-    return `com.${slug || 'diy'}.xxx`;
+  // [DIY包标识符] 工程只保存 com.<中间名>.<6 位秒级时间 ID>。中间名允许留空，
+  // 但导出 JSON / DLL 时由调用方补为 modpack；ID 改动只提示冲突风险，不阻止用户保存。
+  const PACKAGE_ID_SUFFIX_LENGTH = 6;
+
+  function isPackageIdentifierSegment(value, { allowEmpty = false, length = null } = {}) {
+    const text = String(value ?? '').trim();
+    if (!text && allowEmpty) return true;
+    if (!/^[a-z0-9]+$/i.test(text)) return false;
+    return length === null || text.length === length;
   }
 
-  function createDllExportMenuController({ elements, getDefaultPackageName, getRuntimeExportPlan, showMessage }) {
+  function makePackageIdentifier(middle = '', suffix = '') {
+    return `com.${String(middle ?? '').trim().toLowerCase()}.${String(suffix ?? '').trim().toLowerCase()}`;
+  }
+
+  function parsePackageIdentifier(value) {
+    const matched = new RegExp(`^com\\.([a-z0-9]*)\\.([a-z0-9]{${PACKAGE_ID_SUFFIX_LENGTH}})$`, 'i').exec(String(value ?? '').trim());
+    if (!matched) return null;
+    return Object.freeze({ middle: matched[1].toLowerCase(), suffix: matched[2].toLowerCase() });
+  }
+
+  // [DIY包标识符-时间 ID] 直接使用当前秒级时间的 6 位 Base36 表示；保留完整时间顺序且比毫秒 ID 更短。
+  function generatePackageIdentifierSuffix(now = Date.now()) {
+    const timestamp = Math.floor(Math.max(0, Number(now) || Date.now()) / 1000);
+    return timestamp.toString(36).slice(-PACKAGE_ID_SUFFIX_LENGTH).padStart(PACKAGE_ID_SUFFIX_LENGTH, '0');
+  }
+
+  function generatePackageIdentifier(middle = '', now = Date.now()) {
+    const safeMiddle = isPackageIdentifierSegment(middle, { allowEmpty: true }) ? String(middle).trim() : '';
+    return makePackageIdentifier(safeMiddle, generatePackageIdentifierSuffix(now));
+  }
+
+  function ensurePackageIdentifier(value) {
+    const parsed = parsePackageIdentifier(value);
+    return parsed ? makePackageIdentifier(parsed.middle, parsed.suffix) : generatePackageIdentifier();
+  }
+
+  function validatePackageIdentifierParts(middle, suffix) {
+    if (!isPackageIdentifierSegment(middle, { allowEmpty: true })) return '包标识符中间名只能使用英文字母或数字。';
+    if (!isPackageIdentifierSegment(suffix, { length: PACKAGE_ID_SUFFIX_LENGTH })) return `包标识符 ID 必须为 ${PACKAGE_ID_SUFFIX_LENGTH} 位英文字母或数字。`;
+    return '';
+  }
+
+  function createDllExportMenuController({ elements, getDefaultPackageName, getDefaultProjectInfo = () => ({}), shouldForceBakeNativeImages = () => false, getRuntimeExportPlan, showMessage }) {
     let sourceImage = null;
     let sourceUrl = null;
     let crop = { zoom: 1, offsetX: 0, offsetY: 0 };
     let templateBuffer = null;
+    let packageIdentifierUnlocked = false;
 
     function setError(message = '') {
       elements.dllExportError.textContent = message;
@@ -151,7 +184,6 @@
     function syncMetaFields() {
       const packageName = String(elements.dllExportPackageName.value ?? '').trim();
       const author = String(elements.dllExportAuthor.value ?? '').trim();
-      elements.dllExportPackageId.value = makePackageIdentifier(packageName);
       // [DIY调整-导出字段] 常规输入显示按等效长度计算的剩余字符；超限时沿用红色状态。
       const syncLimitHint = (hint, value, label) => {
         const overflow = measureCjkEquivalentLength(value) > MAX_META_UNITS;
@@ -163,26 +195,27 @@
       syncLimitHint(elements.dllExportAuthorHint, author, '作者');
     }
 
-    async function updateIconSizeHint() {
-      const canvas = elements.dllExportIconCanvas;
-      if (!sourceImage || !canvas?.toBlob) {
-        elements.dllExportIconHint.textContent = '可选；导出时会生成 80 × 70 PNG，目标不超过 20.0 KB。';
-        return;
-      }
-      let result;
-      try {
-        result = await compressIconCanvas(canvas);
-      } catch (error) {
-        elements.dllExportIconHint.textContent = error?.message || '图标无法压缩。';
-        elements.dllExportIconHint.classList.add('is-over-limit');
-        return;
-      }
-      const bytes = result.blob.size;
-      const kilobytes = (bytes / 1024).toFixed(1);
-      elements.dllExportIconHint.textContent = result.compressed
-        ? `已压缩为调色板 PNG：${kilobytes} KB / 20.0 KB。`
-        : `PNG 大小：${kilobytes} KB / 20.0 KB。`;
-      elements.dllExportIconHint.classList.remove('is-over-limit');
+    function readPackageIdentifier({ exportFallback = false } = {}) {
+      const middle = String(elements.dllExportPackageMiddle.value ?? '').trim();
+      const suffix = String(elements.dllExportPackageSuffix.value ?? '').trim();
+      const parsed = parsePackageIdentifier(makePackageIdentifier(middle, suffix));
+      if (!parsed) return Object.freeze({ error: '包标识符中间名只能使用英文字母或数字，ID 必须为 6 位英文字母或数字。', value: '' });
+      return Object.freeze({ error: '', value: makePackageIdentifier(parsed.middle || (exportFallback ? 'modpack' : ''), parsed.suffix), parsed });
+    }
+
+    // [DIY包标识符-ID 锁] 解除锁定只改变导出窗口输入状态，不写入工程也不创建历史。
+    function setPackageIdentifierLocked(locked) {
+      packageIdentifierUnlocked = !locked;
+      elements.dllExportPackageSuffix.disabled = locked;
+      elements.dllExportPackageIdLock.textContent = locked ? '🔒' : '🔓';
+      elements.dllExportPackageIdLock.title = locked ? '解除 ID 锁定' : '锁定 ID';
+      elements.dllExportPackageIdLock.setAttribute('aria-label', locked ? '解除包唯一标识 ID 锁定' : '锁定包唯一标识 ID');
+      elements.dllExportPackageIdLock.setAttribute('aria-pressed', String(!locked));
+      elements.dllExportPackageIdWarning.hidden = locked;
+    }
+
+    function updatePackageIdentifierWarning() {
+      elements.dllExportPackageIdWarning.hidden = !packageIdentifierUnlocked;
     }
 
     function renderIconCrop() {
@@ -192,7 +225,6 @@
       context.clearRect(0, 0, ICON_WIDTH, ICON_HEIGHT);
       if (!sourceImage) {
         elements.dllExportIconCrop.hidden = true;
-        void updateIconSizeHint();
         return;
       }
       const baseScale = Math.max(ICON_WIDTH / sourceImage.naturalWidth, ICON_HEIGHT / sourceImage.naturalHeight);
@@ -205,7 +237,6 @@
       const y = (ICON_HEIGHT - height) / 2 + travelY * (crop.offsetY / 100);
       context.drawImage(sourceImage, x, y, width, height);
       elements.dllExportIconCrop.hidden = false;
-      void updateIconSizeHint();
     }
 
     function resetIcon() {
@@ -220,6 +251,24 @@
       renderIconCrop();
     }
 
+    // [DIY工程信息图标同步] 工程信息保存的是 80×70 的 data URL；打开 DLL 导出时直接作为默认图标，
+    // 但仅初始化当前导出会话，用户在此后的裁剪或移除不会回写工程信息。
+    function loadIconSource(source, { revokeOnReset = false, reset = true } = {}) {
+      if (reset) resetIcon();
+      if (!source) return;
+      if (revokeOnReset) sourceUrl = source;
+      const image = new Image();
+      image.onload = () => {
+        sourceImage = image;
+        renderIconCrop();
+      };
+      image.onerror = () => {
+        resetIcon();
+        setError('无法读取该图标文件。');
+      };
+      image.src = source;
+    }
+
     function validate() {
       const packageName = String(elements.dllExportPackageName.value ?? '').trim();
       const author = String(elements.dllExportAuthor.value ?? '').trim();
@@ -227,6 +276,8 @@
       if (!author) return '请输入作者。';
       if (measureCjkEquivalentLength(packageName) > MAX_META_UNITS) return '关卡包名字最多为 8 个中文字符等效长度。';
       if (measureCjkEquivalentLength(author) > MAX_META_UNITS) return '作者最多为 8 个中文字符等效长度。';
+      const packageIdentifier = readPackageIdentifier({ exportFallback: true });
+      if (packageIdentifier.error) return packageIdentifier.error;
       return '';
     }
 
@@ -248,11 +299,24 @@
     }
 
     function open() {
-      resetIcon();
+      const projectInfo = getDefaultProjectInfo?.() ?? {};
+      loadIconSource(String(projectInfo.iconDataUrl ?? '').trim());
       elements.dllExportPackageName.value = String(getDefaultPackageName?.() ?? '').trim();
-      elements.dllExportAuthor.value = '';
-      elements.dllExportVersion.value = '';
-      elements.dllExportDescription.value = '';
+      // [DIY工程信息复用] 新建/顶部工程信息窗口保存的数据直接作为 DLL 导出的默认值，仍允许在导出前临时改动。
+      elements.dllExportAuthor.value = String(projectInfo.author ?? '').trim();
+      elements.dllExportVersion.value = String(projectInfo.version ?? '').trim() === 'v0.0.1' ? '' : String(projectInfo.version ?? '').trim();
+      elements.dllExportDescription.value = String(projectInfo.description ?? '').trim();
+      const identifier = parsePackageIdentifier(ensurePackageIdentifier(projectInfo.packageId));
+      elements.dllExportPackageMiddle.value = identifier.middle;
+      elements.dllExportPackageSuffix.value = identifier.suffix;
+      setPackageIdentifierLocked(true);
+      updatePackageIdentifierWarning();
+      // [DIY导出-强制烘焙开关] 用户可手动启用；检测到缩放原生贴图时则锁定开启，
+      // 防止运行时继续使用 DDImage 缩放而出现锚点偏移。
+      const autoForceBake = Boolean(shouldForceBakeNativeImages?.());
+      elements.dllExportForceBakeNativeImages.checked = autoForceBake;
+      elements.dllExportForceBakeNativeImages.disabled = autoForceBake;
+      elements.dllExportForceBakeNativeImages.title = autoForceBake ? '检测到缩放的原生贴图，已自动开启。' : '';
       setError();
       syncMetaFields();
       if (!elements.dllExportDialog.open) elements.dllExportDialog.showModal();
@@ -306,22 +370,16 @@
         return;
       }
       resetIcon();
-      sourceUrl = URL.createObjectURL(file);
-      const image = new Image();
-      image.onload = () => {
-        sourceImage = image;
-        renderIconCrop();
-      };
-      image.onerror = () => {
-        resetIcon();
-        setError('无法读取该图标文件。');
-      };
-      image.src = sourceUrl;
+      const fileUrl = URL.createObjectURL(file);
+      loadIconSource(fileUrl, { revokeOnReset: true, reset: false });
     }
 
     function attachEvents() {
       elements.dllExportPackageName.addEventListener('input', () => { setError(); syncMetaFields(); });
       elements.dllExportAuthor.addEventListener('input', () => { setError(); syncMetaFields(); });
+      elements.dllExportPackageMiddle.addEventListener('input', () => setError());
+      elements.dllExportPackageSuffix.addEventListener('input', () => { setError(); updatePackageIdentifierWarning(); });
+      elements.dllExportPackageIdLock.addEventListener('click', () => setPackageIdentifierLocked(packageIdentifierUnlocked));
       elements.dllExportIconInput.addEventListener('change', () => { void loadIcon(elements.dllExportIconInput.files?.[0]); });
       elements.chooseDllExportIcon.addEventListener('click', () => elements.dllExportIconInput.click());
       elements.dllExportIconZoom.addEventListener('input', () => { crop.zoom = Number(elements.dllExportIconZoom.value) || 1; renderIconCrop(); });
@@ -342,25 +400,27 @@
           return;
         }
         try {
-          const icon = sourceImage ? await compressIconCanvas(elements.dllExportIconCanvas) : null;
-          // [DIY打包-DLL 贴图资源] 导出计划同时给出 JSON 与透明 PNG；两者必须在同一次
-          // 构建中写入同一 DLL，避免 JSON 出现 Image(ID) 但 DLL 内没有对应资源。
-          const runtimePlan = await getRuntimeExportPlan?.();
-          if (!runtimePlan?.runtimeJson) throw new Error('无法生成场景 JSON。');
           const packageName = String(elements.dllExportPackageName.value ?? '').trim();
           const author = String(elements.dllExportAuthor.value ?? '').trim();
           const version = String(elements.dllExportVersion.value ?? '').trim() || 'v0.0.1';
           const description = String(elements.dllExportDescription.value ?? '').trim();
-          const modId = makePackageIdentifier(packageName);
+          const modId = readPackageIdentifier({ exportFallback: true }).value;
+          const icon = sourceImage ? await compressIconCanvas(elements.dllExportIconCanvas) : null;
+          // [DIY打包-DLL 贴图资源] 导出计划同时给出 JSON 与透明 PNG；两者必须在同一次
+          // 构建中写入同一 DLL，避免 JSON 出现 Image(ID) 但 DLL 内没有对应资源。
+          const runtimePlan = await getRuntimeExportPlan?.({
+            forceBakeNativeImages: Boolean(elements.dllExportForceBakeNativeImages.checked),
+          });
+          if (!runtimePlan?.runtimeJson) throw new Error('无法生成场景 JSON。');
           const result = window.PvzBetaDIYMaker.patchNewDiyDllTemplate(templateBuffer, {
             packageName, author, version, description, modId,
             runtimeJson: JSON.stringify(runtimePlan.runtimeJson), images: runtimePlan.images ?? [],
             // 关卡图标单独写入模板 RCDATA #5，由 ExtraDIYList 在列表绘制时延迟解码。
             thumbnail: icon ? new Uint8Array(await icon.blob.arrayBuffer()) : null,
           });
-          downloadDll(result, `${modId}.dll`);
           // 图标已完成 20KB 压缩并保留在本轮导出状态，下一阶段写入列表缩略图 RCDATA。
           const iconMessage = icon ? `图标已压缩为 ${(icon.blob.size / 1024).toFixed(1)} KB。` : '未设置关卡图标。';
+          downloadDll(result, `${modId}.dll`);
           showMessage?.(`已导出 DLL：${modId}.dll。${iconMessage}`);
         } catch (compressionError) {
           setError(compressionError?.message || '图标压缩失败。');
@@ -374,6 +434,10 @@
   window.PvzBetaDIYMaker = Object.assign(window.PvzBetaDIYMaker ?? {}, {
     createDllExportMenuController,
     makeDllExportPackageIdentifier: makePackageIdentifier,
+    parseDllExportPackageIdentifier: parsePackageIdentifier,
+    ensureDllExportPackageIdentifier: ensurePackageIdentifier,
+    generateDllExportPackageIdentifier: generatePackageIdentifier,
+    validateDllExportPackageIdentifierParts: validatePackageIdentifierParts,
     measureDllExportMetaLength: measureCjkEquivalentLength,
     compressDllExportIconCanvas: compressIconCanvas,
   });

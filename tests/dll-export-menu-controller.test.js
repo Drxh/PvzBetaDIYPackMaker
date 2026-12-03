@@ -27,10 +27,17 @@ vm.runInNewContext(source, vm.createContext({
 
 const api = browserWindow.PvzBetaDIYMaker;
 
-test('导出 DLL 元数据按中文等效长度限制，并用关卡包名字生成稳定包标识符', () => {
+test('导出 DLL 元数据按中文等效长度限制，并生成可编辑的时间 ID 包标识符', () => {
   assert.equal(api.measureDllExportMetaLength('测试Pack'), 8);
-  assert.equal(api.makeDllExportPackageIdentifier('我的 包'), 'com.u6211u7684u20u5305.xxx');
-  assert.equal(api.makeDllExportPackageIdentifier(''), 'com.diy.xxx');
+  const generated = api.generateDllExportPackageIdentifier('pack', 1735689600000);
+  assert.match(generated, /^com\.pack\.[a-z0-9]{6}$/);
+  assert.notEqual(generated, api.generateDllExportPackageIdentifier('pack', 1735689601000));
+  assert.equal(JSON.stringify(api.parseDllExportPackageIdentifier('com.pack.abc123')), JSON.stringify({ middle: 'pack', suffix: 'abc123' }));
+  assert.equal(api.parseDllExportPackageIdentifier('com.old.xxx'), null);
+  assert.equal(api.ensureDllExportPackageIdentifier('com.old.xxx').startsWith('com..'), true);
+  assert.equal(api.validateDllExportPackageIdentifierParts('', 'abc123'), '');
+  assert.match(api.validateDllExportPackageIdentifierParts('中文', 'abc123'), /中间名/);
+  assert.match(api.validateDllExportPackageIdentifierParts('pack', 'short'), /6 位/);
 });
 
 test('80×70 图标超过 20KB 时会编码为不超过 20KB 的调色板 PNG', async () => {
@@ -57,11 +64,27 @@ test('导出 DLL 菜单已经接入工具栏，并包含实际图标选择、裁
   const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
   assert.match(html, /id="dllExportDialog"/);
   assert.match(html, /id="dllExportIconCanvas" width="80" height="70"/);
+  assert.match(html, /id="dllExportForceBakeNativeImages"[^>]*type="checkbox"/);
+  assert.match(html, /id="dllExportPackageMiddle"/);
+  assert.match(html, /id="dllExportPackageSuffix"[^>]*maxlength="6"[^>]*disabled/);
+  assert.match(html, /id="projectSettingsPackageIdLock"/);
+  assert.match(html, /此处是 mod 唯一标识 ID/);
   assert.match(html, /id="chooseDllExportIcon"/);
+  assert.doesNotMatch(html, /id="dllExportIconHint"/);
   assert.match(html, /dll-export-menu-controller\.js/);
   assert.match(app, /createDllExportMenuController/);
   assert.match(app, /exportRuntimePackage\.addEventListener\('click', \(\) => dllExportMenuController\.open\(\)\)/);
   assert.match(source, /async function compressIconCanvas/);
   assert.match(source, /async function encodePalettePng/);
   assert.match(source, /palettePng\.size <= ICON_LIMIT_BYTES/);
+  assert.match(html, /强制烘焙贴图/);
+  assert.match(source, /forceBakeNativeImages/);
+  assert.match(source, /loadIconSource\(String\(projectInfo\.iconDataUrl \?\? ''\)\.trim\(\)\)/);
+  assert.match(source, /loadIconSource\(fileUrl, \{ revokeOnReset: true, reset: false \}\)/);
+  assert.match(source, /downloadDll\(result, `\$\{modId\}\.dll`\)/);
+  assert.doesNotMatch(source, /showSaveFilePicker/);
+  const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
+  assert.match(css, /\.dll-export-dialog \{[^}]*overflow: hidden/);
+  assert.match(css, /\.dll-export-icon-preview \{[^}]*width: 160px[^}]*height: 140px/);
+  assert.match(css, /@media \(max-height: 700px\) \{ \.dll-export-dialog \{ overflow-y: auto/);
 });

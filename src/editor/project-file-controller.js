@@ -15,6 +15,21 @@
     return `${base}${PROJECT_EXTENSION}`;
   }
 
+  // [DIY工程信息] 导出字段属于工程元数据；不把浏览器 File、Object URL 或未经验证的大型临时对象写入 JSON。
+  function normalizeProjectInfo(value = {}) {
+    const info = value && typeof value === 'object' ? value : {};
+    const text = (key, limit = 160) => String(info[key] ?? '').trim().slice(0, limit);
+    const iconDataUrl = String(info.iconDataUrl ?? '');
+    return Object.freeze({
+      author: text('author', 32),
+      packageId: text('packageId', 160),
+      version: text('version', 64) || 'v0.0.1',
+      description: text('description', 2000),
+      // 80×70 PNG 会非常小；只接受图片 Data URL，避免把路径或 blob: 写入工程。
+      iconDataUrl: /^data:image\/png;base64,[A-Za-z0-9+/=]+$/u.test(iconDataUrl) ? iconDataUrl : '',
+    });
+  }
+
   function removeTransientResourceFields(value) {
     if (Array.isArray(value)) return value.map(removeTransientResourceFields);
     if (!value || typeof value !== 'object') return value;
@@ -156,12 +171,14 @@
     }
   }
 
-  async function buildProjectDocument({ snapshot, customAssetLibrary, customFontLibrary, name, createdAt = null, now = () => new Date().toISOString() } = {}) {
+  async function buildProjectDocument({ snapshot, customAssetLibrary, customFontLibrary, name, projectInfo = null, createdAt = null, now = () => new Date().toISOString() } = {}) {
     // 编辑期快照允许携带预览 blob URL；写入文件前必须先剔除，落盘内容仍会被严格校验。
     const portableProject = removeTransientResourceFields(snapshot);
     validateProjectSnapshot(portableProject);
-    const safeFileName = ensureProjectFileName(name);
-    if (!safeFileName) throw new Error('工程名称无效');
+    // [DIY修复-工程名与文件名分离] meta.name 是项目的业务名称，不能按 Windows 文件名规则
+    // 清洗，更不能在“另存为”时被用户选定的文件名覆盖。文件名只由调用方用于保存目标。
+    const projectName = String(name ?? '').trim();
+    if (!projectName) throw new Error('工程名称无效');
     if (!customAssetLibrary?.exportProjectAssets) throw new Error('自定义贴图库未就绪');
     const updatedAt = now();
     const referencedFontIds = collectReferencedCustomFontIds(portableProject);
@@ -172,9 +189,10 @@
       format: PROJECT_FORMAT,
       version: PROJECT_VERSION,
       meta: {
-        name: safeFileName.replace(/\.pvzdiyproject\.json$/iu, ''),
+        name: projectName,
         createdAt: String(createdAt || updatedAt),
         updatedAt,
+        ...normalizeProjectInfo(projectInfo),
       },
       customAssets: await customAssetLibrary.exportProjectAssets(),
       // 字体只保存家族/文件定位信息，不把大型字体字节塞入工程 JSON。
@@ -196,6 +214,7 @@
     return Object.freeze({
       document,
       name: String(document.meta.name).trim(),
+      projectInfo: normalizeProjectInfo(document.meta),
     });
   }
 
@@ -212,6 +231,8 @@
       fontReferences,
       fontDirectory: inspected.document.customFontDirectory ?? null,
       name: inspected.name,
+      // 工程读取阶段必须把 meta 中的工程信息一起交给 app；否则读取后再次打开工程信息会丢失作者、图标等字段。
+      projectInfo: inspected.projectInfo,
     });
   }
 
@@ -244,6 +265,7 @@
     PROJECT_FILE_VERSION: PROJECT_VERSION,
     PROJECT_FILE_EXTENSION: PROJECT_EXTENSION,
     ensureProjectFileName,
+    normalizeProjectInfo,
     validateProjectSnapshot,
     validateProjectDocument: validateDocument,
     buildProjectDocument,

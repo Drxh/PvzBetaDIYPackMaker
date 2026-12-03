@@ -188,3 +188,38 @@ test('保存点不会生成新的历史记录，撤回分支会清除被截断�
   history.record('新分支');
   assert.equal(history.getState().savedEntryId, null);
 });
+
+test('工程文件往返保存工程信息，且只接受裁剪后的 PNG Data URL 图标', async () => {
+  const api = loadController();
+  const iconDataUrl = 'data:image/png;base64,iVBORw0KGgo=';
+  const document = await api.buildProjectDocument({
+    snapshot: snapshot(), name: '工程信息',
+    projectInfo: { author: '作者', packageId: 'com.test.xxx', version: '', description: '简介', iconDataUrl },
+    customAssetLibrary: { exportProjectAssets: async () => [] },
+  });
+  assert.equal(document.meta.author, '作者');
+  assert.equal(document.meta.packageId, 'com.test.xxx');
+  assert.equal(document.meta.version, 'v0.0.1');
+  assert.equal(document.meta.iconDataUrl, iconDataUrl);
+  const inspected = await api.inspectProjectFile({ text: async () => JSON.stringify(document) });
+  assert.equal(JSON.stringify(inspected.projectInfo), JSON.stringify({ author: '作者', packageId: 'com.test.xxx', version: 'v0.0.1', description: '简介', iconDataUrl }));
+  const loaded = await api.readProjectFile(
+    { text: async () => JSON.stringify(document) },
+    { stageProjectAssets: () => ({ assets: [] }) },
+  );
+  assert.equal(JSON.stringify(loaded.projectInfo), JSON.stringify(inspected.projectInfo));
+  assert.equal(api.normalizeProjectInfo({ iconDataUrl: 'blob:temporary' }).iconDataUrl, '');
+});
+
+test('工程 JSON 的名称独立于保存文件名，保留用户确认的工程名称', async () => {
+  const api = loadController();
+  const document = await api.buildProjectDocument({
+    snapshot: snapshot(),
+    name: '关卡包：测试',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    now: () => '2026-01-02T00:00:00.000Z',
+    customAssetLibrary: { exportProjectAssets: async () => [] },
+    customFontLibrary: { exportProjectFonts: () => [], getDirectory: () => null },
+  });
+  assert.equal(document.meta.name, '关卡包：测试');
+});

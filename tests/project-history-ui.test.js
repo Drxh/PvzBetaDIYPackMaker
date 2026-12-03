@@ -41,8 +41,8 @@ test('条件校验器必须早于条件编辑器加载，历史恢复刷新条�
   assert.match(read('src/editor/condition-editor.js'), /if \(!status\) return result/);
 });
 
-test('工程快照覆盖场景、变量、按钮、文字、形状贴图与会话关卡状态', () => {
-  assert.match(app, /projectMeta: \{ name: currentProjectName \}/);
+test('工程快照覆盖工程信息、场景、变量、按钮、文字、形状贴图与会话关卡状态', () => {
+  assert.match(app, /projectMeta: \{ name: currentProjectName, info: currentProjectInfo \}/);
   assert.match(app, /scenes: sceneManager\.getSnapshot\(\)/);
   assert.match(app, /variables: variableLibrary\.getSnapshot\(\)/);
   assert.match(app, /buttonComponents: buttonComponentLibrary\.getSnapshot\(\)/);
@@ -121,7 +121,7 @@ test('真实的关卡与自定义贴图快照变化拥有明确历史名称，�
   assert.match(app, /return `修改关卡胜利变量 \$\{changed\.name\}`/);
 });
 
-test('工程名称作为可撤回会话数据保存，工程文件仍只以 meta.name 保存名称', () => {
+test('工程名称与工程信息作为可撤回会话数据保存，工程文件仍只以 meta 保存元数据', () => {
   const projectFile = read('src/editor/project-file-controller.js');
   assert.match(app, /function normalizeProjectName\(value\)[\s\S]*?\.trim\(\)/);
   assert.match(app, /function openProjectNameDialog\(\)/);
@@ -133,9 +133,45 @@ test('工程名称作为可撤回会话数据保存，工程文件仍只以 meta
   assert.match(app, /elements\.cancelProjectName\.addEventListener\('click', closeProjectNameDialog\)/);
   assert.match(app, /ensureProjectFileName\(currentProjectName\)/);
   assert.match(app, /elements\.projectDisplayName\.textContent = currentProjectName/);
-  assert.match(app, /elements\.projectDisplayName\.addEventListener\('click', openProjectNameDialog\)/);
+  assert.match(html, /id="editProjectInfo" type="button">修改主要信息/);
+  assert.match(app, /elements\.editProjectInfo\.addEventListener\('click', \(\) => openProjectSettings\('edit'\)\)/);
   assert.match(projectFile, /'projectMeta'/);
   assert.doesNotMatch(projectFile, /JSON\.stringify\(snapshot\.projectMeta/);
+});
+
+test('工程信息窗口的保存只提交信息历史，不能触发工程文件保存或系统文件选择', () => {
+  const start = app.indexOf('async function saveProjectSettings()');
+  const end = app.indexOf('\nasync function saveCurrentProject', start);
+  const body = app.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.match(body, /recordProjectHistoryFromSnapshot\(before, \{ historyLabel: `修改工程信息 \$\{name\}` \}\)/);
+  assert.match(body, /currentProjectName = name;[\s\S]*?currentProjectInfo = info;[\s\S]*?updateProjectFileUi\(\);/);
+  assert.doesNotMatch(body, /saveCurrentProject\(/);
+  assert.doesNotMatch(body, /chooseProjectSaveDestination\(/);
+  assert.match(body, /closeProjectSettings\(\);/);
+  assert.doesNotMatch(html, /id="projectSettingsIconHint"/);
+  // 主要信息保存逻辑在 app.js：更新功能后必须刷新 file:// 页面的脚本缓存。
+  assert.match(html, /app\.js\?v=20261203-package-id-lock-1/);
+});
+
+test('另存为文件名不能覆盖工程 JSON 的 meta.name 或顶部工程名称', () => {
+  const start = app.indexOf('async function saveCurrentProject');
+  const end = app.indexOf('\nasync function chooseProjectSaveDestination', start);
+  const body = app.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.match(body, /name: currentProjectName/);
+  assert.doesNotMatch(body, /currentProjectName = projectDocument\.meta\.name/);
+  assert.doesNotMatch(body, /selectedProjectName/);
+});
+
+test('工程保存与本地资源状态只显示在底部状态栏', () => {
+  const topbar = html.slice(html.indexOf('<header class="topbar">'), html.indexOf('</header>'));
+  const statusbar = html.slice(html.indexOf('<footer class="statusbar">'), html.indexOf('</footer>', html.indexOf('<footer class="statusbar">')));
+  assert.doesNotMatch(topbar, /projectSaveStatus|resourceStatus/);
+  assert.match(statusbar, /id="projectSaveStatus">未保存/);
+  assert.match(statusbar, /id="resourceStatusDot"/);
+  assert.match(statusbar, /id="resourceStatus">正在检查本地资源/);
+  assert.doesNotMatch(html, /内存编辑/);
 });
 
 test('条件体只在确认写回后进入历史，历史恢复保持当前左侧页签', () => {

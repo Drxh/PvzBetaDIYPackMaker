@@ -10,13 +10,13 @@
     <!-- <link rel="stylesheet" href="styles.css?v=20261123-172200" /> -->
     <!-- <link rel="stylesheet" href="styles.css?v=20261123-172200" /> -->
   <!-- [DIY新增-图层拖放与文件夹样式] 当前样式包含图层拖放反馈和文件夹操作控件。 -->
-  <link rel="stylesheet" href="styles.css?v=20261201-dll-export-1" />
+  <link rel="stylesheet" href="styles.css?v=20261203-package-id-compact-1" />
   </head>
   <body>
     <main class="app-shell">
       <header class="topbar">
         <div class="brand"><span class="brand-mark">β</span><span>DIY Pack Maker</span><small>Scenes 编辑器</small></div>
-        <div class="project-name"><span class="status-dot" id="resourceStatusDot"></span><button class="project-display-name" id="projectDisplayName" type="button" title="修改工程名称">未命名 DIY 包</button><span class="divider"></span><span id="projectSaveStatus">未保存</span><span class="divider"></span><span id="resourceStatus">正在检查本地资源…</span></div>
+        <div class="project-name"><span class="project-display-name" id="projectDisplayName">未命名 DIY 包</span><button class="project-info-button" id="editProjectInfo" type="button">修改主要信息</button></div>
         <div class="top-actions">
           <button class="toolbar-button" id="newProject" type="button">新建工程</button>
           <button class="toolbar-button" id="saveProject" type="button">保存工程</button>
@@ -177,8 +177,16 @@
         </aside>
       </section>
 
-      <footer class="statusbar"><span>● 本地预览就绪</span><span>坐标：<b id="statusCoordinate">—</b></span><span>缩放：67%</span><span>内存编辑 · 未保存</span></footer>
+      <footer class="statusbar"><span>● 本地预览就绪</span><span>坐标：<b id="statusCoordinate">—</b></span><span>缩放：67%</span><span id="projectSaveStatus">未保存</span><span class="statusbar-resource"><i class="status-dot" id="resourceStatusDot"></i><span id="resourceStatus">正在检查本地资源…</span></span></footer>
     </main>
+    <!-- [DIY工程主页] 仅在字体与本地资源准备完成后展示，最近工程只保存浏览器本地文件句柄。 -->
+    <section class="project-home" id="projectHome" hidden aria-label="工程主页">
+      <div class="project-home-shell">
+        <div class="project-home-brand"><span class="brand-mark">β</span><div><b>DIY Pack Maker</b><small>工程主页</small></div></div>
+        <div class="project-home-actions"><button id="projectHomeNew" class="primary" type="button">新建工程</button><button id="projectHomeOpen" type="button">读取工程</button></div>
+        <section class="project-home-recent"><h1>最近工程</h1><div id="projectHomeRecentList" class="project-home-recent-list" aria-live="polite"></div></section>
+      </div>
+    </section>
     <dialog class="resource-dialog" id="resourceDialog">
       <form method="dialog">
         <h2>绑定本地游戏资源</h2>
@@ -950,6 +958,26 @@
         <footer><button id="cancelProjectName" type="button">取消</button><button class="primary" id="saveProjectName" type="button">保存</button></footer>
       </section>
     </dialog>
+    <!-- [DIY工程信息] 新建与点击顶部工程名共用此窗口；这些字段保存进工程文件，不在此处导出 DLL。 -->
+    <dialog class="project-file-dialog project-settings-dialog" id="projectSettingsDialog" aria-labelledby="projectSettingsTitle">
+      <section class="project-file-shell project-settings-shell">
+        <header><div><h2 id="projectSettingsTitle">新建工程</h2><p id="projectSettingsSubtitle">填写工程与后续导出所需的基本信息</p></div><button id="closeProjectSettings" type="button" aria-label="关闭">×</button></header>
+        <div class="project-settings-body">
+          <div class="dll-export-meta-grid">
+            <label>工程名称<input id="projectSettingsName" type="text" maxlength="20" autocomplete="off" /></label>
+            <label>作者<input id="projectSettingsAuthor" type="text" maxlength="20" autocomplete="off" /></label>
+          </div>
+          <!-- [DIY包标识符] 固定 com. 前缀，中间名和 ID 分开输入；ID 默认锁定，解除后才允许改动。 -->
+          <label>包标识符<div class="package-identifier-fields"><span>com.</span><input id="projectSettingsPackageMiddle" type="text" maxlength="32" autocomplete="off" spellcheck="false" aria-label="包标识符中间名" placeholder="modpack" /><span>.</span><input id="projectSettingsPackageSuffix" type="text" maxlength="6" autocomplete="off" spellcheck="false" aria-label="包唯一标识 ID" disabled /><button class="package-identifier-lock" id="projectSettingsPackageIdLock" type="button" aria-label="解除包唯一标识 ID 锁定" aria-pressed="false" title="解除 ID 锁定">🔒</button><small id="projectSettingsPackageIdWarning" class="package-identifier-warning" hidden>此处是 mod 唯一标识 ID，请确认后再修改。</small></div></label>
+          <label>版本号<input id="projectSettingsVersion" type="text" placeholder="v0.0.1" autocomplete="off" /></label>
+          <label>简介<textarea id="projectSettingsDescription" rows="3" placeholder="可选"></textarea></label>
+          <section class="project-settings-icon"><div><b>关卡图标</b></div><div class="project-settings-icon-layout"><canvas id="projectSettingsIconCanvas" width="80" height="70" aria-label="80 乘 70 图标裁剪预览"></canvas><div class="project-settings-icon-controls"><div><button id="chooseProjectSettingsIcon" type="button">选择图标</button><button id="clearProjectSettingsIcon" type="button">移除</button></div><div class="dll-export-icon-crop project-settings-icon-crop" id="projectSettingsIconCrop" hidden><label>缩放<input id="projectSettingsIconZoom" type="range" min="1" max="3" step="0.01" value="1" /></label><label>横向<input id="projectSettingsIconOffsetX" type="range" min="-100" max="100" value="0" /></label><label>纵向<input id="projectSettingsIconOffsetY" type="range" min="-100" max="100" value="0" /></label></div></div></div></section>
+          <input id="projectSettingsIconInput" type="file" accept="image/png,image/jpeg,image/webp" hidden />
+          <p id="projectSettingsMessage" class="project-name-message" hidden></p>
+        </div>
+        <footer><button id="cancelProjectSettings" type="button">取消</button><button class="primary" id="saveProjectSettings" type="button">创建工程</button></footer>
+      </section>
+    </dialog>
     <!-- [DIY新增-DLL 导出配置] 本窗口只收集导出元数据和图标裁剪结果；不在这里写工程或执行旧资源包导出。 -->
     <dialog class="project-file-dialog dll-export-dialog" id="dllExportDialog" aria-labelledby="dllExportTitle">
       <section class="project-file-shell dll-export-shell">
@@ -959,11 +987,13 @@
             <label>关卡包名字 <small id="dllExportPackageNameHint" hidden></small><input id="dllExportPackageName" type="text" maxlength="20" autocomplete="off" /></label>
             <label>作者 <small id="dllExportAuthorHint" hidden></small><input id="dllExportAuthor" type="text" maxlength="20" autocomplete="off" /></label>
           </div>
-          <label>包标识符<input id="dllExportPackageId" type="text" readonly aria-label="自动生成的包标识符" /></label>
+          <label>包标识符<div class="package-identifier-fields"><span>com.</span><input id="dllExportPackageMiddle" type="text" maxlength="32" autocomplete="off" spellcheck="false" aria-label="包标识符中间名" placeholder="modpack" /><span>.</span><input id="dllExportPackageSuffix" type="text" maxlength="6" autocomplete="off" spellcheck="false" aria-label="包唯一标识 ID" disabled /><button class="package-identifier-lock" id="dllExportPackageIdLock" type="button" aria-label="解除包唯一标识 ID 锁定" aria-pressed="false" title="解除 ID 锁定">🔒</button><small id="dllExportPackageIdWarning" class="package-identifier-warning" hidden>此处是 mod 唯一标识 ID，请确认后再修改。</small></div></label>
           <label>版本号<input id="dllExportVersion" type="text" placeholder="v0.0.1" autocomplete="off" /><small>留空时使用 v0.0.1</small></label>
           <label>简介<textarea id="dllExportDescription" rows="3" placeholder="可选"></textarea></label>
+          <!-- [DIY导出-强制烘焙贴图] 仅 DLL 导出可选项：把原生 DDImage 改为 Image(ID) PNG，修正运行时缩放锚点。 -->
+          <label class="dll-export-bake-option"><input id="dllExportForceBakeNativeImages" type="checkbox" />强制烘焙贴图</label>
           <section class="dll-export-icon-section" aria-labelledby="dllExportIconTitle">
-            <div class="dll-export-section-heading"><b id="dllExportIconTitle">关卡图标</b><small>可选 · 最终 PNG 固定为 80 × 70，且不超过 20.0 KB</small></div>
+            <div class="dll-export-section-heading"><b id="dllExportIconTitle">关卡图标</b></div>
             <div class="dll-export-icon-layout">
               <div class="dll-export-icon-preview"><canvas id="dllExportIconCanvas" width="80" height="70" aria-label="80 乘 70 图标裁剪预览"></canvas></div>
               <div class="dll-export-icon-controls">
@@ -974,7 +1004,6 @@
                   <label>横向<input id="dllExportIconOffsetX" type="range" min="-100" max="100" value="0" /></label>
                   <label>纵向<input id="dllExportIconOffsetY" type="range" min="-100" max="100" value="0" /></label>
                 </div>
-                <small id="dllExportIconHint">可选；导出时会生成 80 × 70 PNG，目标不超过 20.0 KB。</small>
               </div>
             </div>
           </section>
@@ -996,7 +1025,7 @@
     <!-- [DIY新增-页面启动系统字体读取门禁] 每次打开网页先请求一次系统字体目录；必须由用户点击触发浏览器权限 API。 -->
     <dialog class="project-file-dialog system-font-startup-dialog" id="systemFontStartupDialog" aria-labelledby="systemFontStartupTitle">
       <section class="project-file-shell system-font-startup-shell">
-        <header><div><h2 id="systemFontStartupTitle">读取系统字体</h2><p>进入编辑器前必须读取系统字体</p></div></header>
+        <header><div><h2 id="systemFontStartupTitle">读取系统字体</h2><p>正在准备工程主页所需字体</p></div></header>
         <!-- [DIY停用-启动字体读取冗余说明] 按用户要求，普通用户提示只保留“必须读取系统字体”；浏览器权限机制与后备策略说明不再显示，旧文案保留以便追溯。
         <p class="system-font-startup-copy">每次打开网页都会执行一次系统字体读取。请点击下方按钮开始；Chrome 可能会显示单独的系统字体访问授权提示，读取完成后会自动进入编辑器。</p>
         <p class="system-font-startup-note">浏览器出于安全限制，不允许网页在没有用户操作时静默读取本机字体。若浏览器不支持或权限被拒绝，将使用常见字体列表继续。</p>
@@ -1018,7 +1047,8 @@
     <script src="src/resources/ddimage-catalog.js?v=20261110-8"></script>
     <script src="src/resources/resource-manifest.js?v=20261110-8"></script>
     <script src="src/resources/local-resource-binding.js?v=20261125-155500"></script>
-    <script src="src/resources/resource-binding-store.js?v=20261110-8"></script>
+    <script src="src/resources/resource-binding-store.js?v=20261202-project-home-1"></script>
+    <script src="src/resources/project-recent-store.js?v=20261203-cached-project-1"></script>
     <script src="src/resources/custom-asset-library.js?v=20261127-101500"></script>
     <!-- 矩形 SVG 修复内部非等比映射；保留旧缓存引用。 -->
     <!-- <script src="src/resources/shape-asset-library.js?v=20261113-1"></script> -->
@@ -1079,7 +1109,8 @@
   <!-- [DIY调整-工程历史状态模块] 独立管理不可变快照、撤回/重做和历史分支。 -->
   <script src="src/editor/project-history-state.js?v=20261124-030300"></script>
   <!-- [DIY工程文件] 仅保存浏览器制作器工程，不定义 DLL 或运行时 JSON。 -->
-  <script src="src/editor/project-file-controller.js?v=20261128-120000"></script>
+  <script src="src/editor/project-file-controller.js?v=20261203-project-name-1"></script>
+  <script src="src/editor/project-home-controller.js?v=20261203-cached-project-1"></script>
     <!-- [DIY导出-默认 βdiy 差异] 从 Hook 的 NormalDIY 基线计算逐段补丁，绝不缓存完整关卡文件。 -->
     <script src="src/editor/runtime-default-diy-diff.js?v=20261201-1"></script>
     <!-- [DIY导出-运行时计划] 仅生成 ExtraDIYList JSON 与透明贴图任务；不修改工程文件格式。 -->
@@ -1090,9 +1121,11 @@
     <script src="src/editor/runtime-package-zip.js?v=20261201-1"></script>
     <!-- [DIY打包-DLL 资源替换] 在浏览器中安全覆写 NewDIYDLL 的固定资源区。 -->
     <script src="src/editor/new-diy-dll-patcher.js?v=20261202-4"></script>
-    <script src="src/editor/new-diy-dll-template.js?v=20261202-3"></script>
+    <script src="src/editor/new-diy-dll-template.js?v=20261203-registration-1"></script>
     <!-- [DIY新增-DLL 导出配置] 独立处理元数据、裁剪与 20KB 图标编码，不耦合 app.js。 -->
-    <script src="src/editor/dll-export-menu-controller.js?v=20261202-dll-resource-2"></script>
-  <script src="app.js?v=20261202-dll-resource-1"></script>
+    <script src="src/editor/dll-export-menu-controller.js?v=20261203-package-id-lock-1"></script>
+  <!-- [DIY修复-工程信息保存缓存] 主要信息窗口依赖 app.js 的保存事件；每次修改该逻辑必须更新版本，
+       避免 file:// 页面沿用旧脚本而出现“窗口是新的、保存行为却是旧的”。 -->
+  <script src="app.js?v=20261203-package-id-lock-1"></script>
   </body>
 </html>
